@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: world-class-llc-hotel
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --threads 4
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.10
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: HOTEL_DB_PATH
+        value: /var/data/hotel.db
+      - key: HOTEL_ARCHIVE_DIR
+        value: /var/data/archives
+    disk:
+      name: hotel-data
+      mountPath: /var/data
+      sizeGB: 1
