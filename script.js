@@ -1121,30 +1121,37 @@ function resetExtensionEstimate() {
   state.extensionEstimate = null;
   state.extensionPaymentPosted = false;
   extensionEstimateBox.classList.add("hidden");
-  extensionEstimateTitle.textContent = "Estimated Balance";
-  extensionEstimateText.textContent = "Choose a new check-out date to calculate the added balance.";
+  extensionEstimateTitle.textContent = "Stay Change Summary";
+  extensionEstimateText.textContent = "Choose a different check-out date to calculate the balance change.";
 }
 
 function calculateExtensionEstimate() {
   const booking = getBookingById(extendBookingIdInput.value);
   const newCheckOutDate = extendCheckOutDateInput.value;
-  if (!booking || !newCheckOutDate || newCheckOutDate <= booking.check_out_date) {
+  if (!booking || !newCheckOutDate || newCheckOutDate === booking.check_out_date) {
     resetExtensionEstimate();
     return null;
   }
 
-  const extraNights = nightsBetween(booking.check_out_date, newCheckOutDate);
-  const additionalBalance = extraNights * Number(booking.nightly_rate || 0);
+  const currentEnd = new Date(`${booking.check_out_date}T00:00:00`);
+  const newEnd = new Date(`${newCheckOutDate}T00:00:00`);
+  const changedNights = Math.round((newEnd - currentEnd) / 86400000);
+  const additionalBalance = changedNights * Number(booking.nightly_rate || 0);
   state.extensionEstimate = {
     bookingId: booking.id,
-    extraNights,
+    extraNights: changedNights,
     additionalBalance,
     newCheckOutDate
   };
   state.extensionPaymentPosted = false;
   extensionEstimateBox.classList.remove("hidden");
-  extensionEstimateTitle.textContent = `Estimated Balance: ${toCurrency(additionalBalance)}`;
-  extensionEstimateText.textContent = `${extraNights} additional night(s) at ${toCurrency(booking.nightly_rate)} per night.`;
+  if (changedNights > 0) {
+    extensionEstimateTitle.textContent = `Estimated Added Balance: ${toCurrency(additionalBalance)}`;
+    extensionEstimateText.textContent = `${changedNights} additional night(s) at ${toCurrency(booking.nightly_rate)} per night.`;
+  } else {
+    extensionEstimateTitle.textContent = `Estimated Credit: ${toCurrency(Math.abs(additionalBalance))}`;
+    extensionEstimateText.textContent = `${Math.abs(changedNights)} reduced night(s). The folio balance will update after saving the new date.`;
+  }
   return state.extensionEstimate;
 }
 
@@ -1666,7 +1673,11 @@ postExtensionPaymentBtn?.addEventListener("click", async () => {
   clearFlash();
   const estimate = calculateExtensionEstimate();
   if (!estimate) {
-    showFlash("Choose a later check-out date first.", "error");
+    showFlash("Choose a different check-out date first.", "error");
+    return;
+  }
+  if (estimate.additionalBalance <= 0) {
+    showFlash("No extra payment is needed for this date change.", "error");
     return;
   }
   if (!extendPaymentMethodInput.value) {
@@ -1700,7 +1711,7 @@ extendStayForm?.addEventListener("submit", async (event) => {
   const bookingId = Number(extendBookingIdInput.value || 0);
   const estimate = calculateExtensionEstimate();
   if (!bookingId || !estimate) {
-    showFlash("Choose a later check-out date first.", "error");
+    showFlash("Choose a different check-out date first.", "error");
     return;
   }
   try {
@@ -1713,6 +1724,8 @@ extendStayForm?.addEventListener("submit", async (event) => {
     openReservationPage(bookingId);
     if (!state.extensionPaymentPosted && estimate.additionalBalance > 0) {
       showFlash(`Stay extended successfully. Remaining added balance: ${toCurrency(estimate.additionalBalance)}.`, "success");
+    } else if (estimate.additionalBalance < 0) {
+      showFlash(`Stay updated successfully. Credit change: ${toCurrency(Math.abs(estimate.additionalBalance))}.`, "success");
     } else {
       showFlash("Stay extended successfully.", "success");
     }

@@ -1078,15 +1078,17 @@ def extend_booking(user, booking_id):
   if booking["status"] != "Checked-in":
     conn.close()
     return jsonify({"error": "Only in-house (checked-in) reservations can be edited"}), 409
-  if new_check_out_date <= booking["check_out_date"]:
-    conn.close()
-    return jsonify({"error": "New check-out date must be later than current check-out date"}), 400
   if new_check_out_date < booking["check_in_date"]:
     conn.close()
     return jsonify({"error": "Check-out date cannot be before check-in date"}), 400
+  if new_check_out_date == booking["check_out_date"]:
+    conn.close()
+    return jsonify({"error": "Choose a different check-out date"}), 400
 
-  extra_nights = nights_between(booking["check_out_date"], new_check_out_date)
-  estimated_balance = round(extra_nights * float(booking["nightly_rate"] or 0), 2)
+  current_end = datetime.strptime(booking["check_out_date"], "%Y-%m-%d").date()
+  new_end = datetime.strptime(new_check_out_date, "%Y-%m-%d").date()
+  changed_nights = (new_end - current_end).days
+  estimated_balance = round(changed_nights * float(booking["nightly_rate"] or 0), 2)
   conn.execute(
     "UPDATE bookings SET check_out_date = ? WHERE id = ?",
     (new_check_out_date, booking_id)
@@ -1103,7 +1105,7 @@ def extend_booking(user, booking_id):
   ).fetchone()
   payload = build_booking_payload(conn, row)
   conn.close()
-  payload["extension_nights"] = extra_nights
+  payload["extension_nights"] = changed_nights
   payload["extension_balance"] = estimated_balance
   return jsonify(payload)
 
