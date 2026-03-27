@@ -135,6 +135,9 @@ class HotelAppSmokeTest(unittest.TestCase):
     booking = updated_booking
 
     response = self.client.post(f"/api/bookings/{booking['id']}/checkin")
+    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+
+    response = self.client.post(f"/api/bookings/{booking['id']}/checkout")
     self.assertEqual(response.status_code, 409)
 
     response = self.client.post("/api/payments", json={
@@ -144,9 +147,6 @@ class HotelAppSmokeTest(unittest.TestCase):
       "addon": "None"
     })
     self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
-
-    response = self.client.post(f"/api/bookings/{booking['id']}/checkin")
-    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
 
     response = self.client.get("/api/rooms")
     self.assertEqual(response.status_code, 200, response.get_data(as_text=True))

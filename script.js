@@ -34,6 +34,10 @@ const state = {
   canceledBookings: [],
   hotels: [],
   bookingFilter: "all",
+  bookingSearch: "",
+  bookingRoomFilter: "",
+  bookingRoomSort: "asc",
+  housekeepingFilter: "",
   activePage: "operations",
   selectedReservationId: null,
   wizardMode: "reservation",
@@ -59,6 +63,9 @@ const bookingTableBody = document.getElementById("bookingTableBody");
 const bookingSummary = document.getElementById("bookingSummary");
 const bookingsPrintBtn = document.getElementById("bookingsPrintBtn");
 const clearFilterBtn = document.getElementById("clearFilterBtn");
+const bookingSearchInput = document.getElementById("bookingSearchInput");
+const bookingRoomFilter = document.getElementById("bookingRoomFilter");
+const bookingRoomSort = document.getElementById("bookingRoomSort");
 const welcomeText = document.getElementById("welcomeText");
 const heroHotelText = document.getElementById("heroHotelText");
 const activeHotelText = document.getElementById("activeHotelText");
@@ -122,7 +129,13 @@ const vacantCleanCount = document.getElementById("vacantCleanCount");
 const vacantDirtyCount = document.getElementById("vacantDirtyCount");
 const occupiedCleanCount = document.getElementById("occupiedCleanCount");
 const occupiedDirtyCount = document.getElementById("occupiedDirtyCount");
+const outOfOrderCount = document.getElementById("outOfOrderCount");
 const dirtyRoomsList = document.getElementById("dirtyRoomsList");
+const housekeepingPanel = document.getElementById("housekeepingPanel");
+const housekeepingToggleBtn = document.getElementById("housekeepingToggleBtn");
+const housekeepingTitle = document.getElementById("housekeepingTitle");
+const housekeepingHint = document.getElementById("housekeepingHint");
+const housekeepingClearBtn = document.getElementById("housekeepingClearBtn");
 const newReservationBtn = document.getElementById("newReservationBtn");
 const walkInBtn = document.getElementById("walkInBtn");
 const checkInSelectedBtn = document.getElementById("checkInSelectedBtn");
@@ -192,7 +205,14 @@ const extendCheckOutDateDisplay = document.getElementById("extendCheckOutDateDis
 
 const APP_TIMEZONE = "America/Chicago";
 const ROOM_TYPES = ["King Size", "Two Beds", "Handicapped 1", "Handicapped 2"];
-const ROOM_NUMBERS = Array.from({ length: 32 }, (_, index) => String(100 + index));
+const ROOM_NUMBERS = [
+  ...Array.from({ length: 32 }, (_, index) => String(100 + index)),
+  ...Array.from({ length: 32 }, (_, index) => String(150 + index)),
+  ...Array.from({ length: 32 }, (_, index) => String(200 + index)),
+  ...Array.from({ length: 32 }, (_, index) => String(250 + index)),
+  ...Array.from({ length: 32 }, (_, index) => String(300 + index)),
+  ...Array.from({ length: 32 }, (_, index) => String(350 + index))
+];
 
 function getTodayIso() {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -729,6 +749,9 @@ function renderOperationsWidgets() {
   vacantDirtyCount.textContent = String(state.stats.vacantDirty || 0);
   occupiedCleanCount.textContent = String(state.stats.occupiedClean || 0);
   occupiedDirtyCount.textContent = String(state.stats.occupiedDirty || 0);
+  if (outOfOrderCount) {
+    outOfOrderCount.textContent = String(state.stats.outOfOrder || 0);
+  }
   if (availableRoomsCount) {
     availableRoomsCount.textContent = String(state.stats.availableRooms || 0);
   }
@@ -739,18 +762,46 @@ function renderOperationsWidgets() {
 
 function renderDirtyRooms() {
   if (!dirtyRoomsList) return;
-  const dirtyRooms = state.roomStatuses.filter((room) => room.status === "Vacant Dirty" || room.status === "Occupied Dirty");
-  if (!dirtyRooms.length) {
-    dirtyRoomsList.innerHTML = '<p class="muted">No dirty rooms right now.</p>';
+  if (!state.roomStatuses.length) {
+    dirtyRoomsList.innerHTML = '<p class="muted">No room status data right now.</p>';
     return;
   }
-  dirtyRoomsList.innerHTML = dirtyRooms.map((room) => `
+
+  const visibleRooms = state.housekeepingFilter
+    ? state.roomStatuses.filter((room) => room.status === state.housekeepingFilter)
+    : state.roomStatuses;
+
+  if (housekeepingTitle) {
+    housekeepingTitle.textContent = state.housekeepingFilter ? `${state.housekeepingFilter} Rooms` : "Housekeeping List";
+  }
+  if (housekeepingHint) {
+    housekeepingHint.textContent = state.housekeepingFilter
+      ? `Showing only ${state.housekeepingFilter.toLowerCase()} rooms. Update any room from this list.`
+      : "Select any room number and update it to clean or dirty.";
+  }
+  housekeepingClearBtn?.classList.toggle("hidden", !state.housekeepingFilter);
+
+  if (!visibleRooms.length) {
+    dirtyRoomsList.innerHTML = '<p class="muted">No rooms match this status right now.</p>';
+    return;
+  }
+
+  dirtyRoomsList.innerHTML = visibleRooms.map((room) => `
     <div class="dirty-room-row">
       <div class="dirty-room-meta">
         <strong>Room ${room.room_no}</strong>
         <span>${room.status}</span>
       </div>
-      <button type="button" class="btn btn-secondary btn-small mark-clean-btn" data-room-no="${room.room_no}" data-next-status="${room.status === "Occupied Dirty" ? "Occupied Clean" : "Vacant Clean"}">Mark Clean</button>
+      <div class="housekeeping-actions">
+        <select class="room-status-select" data-room-no="${room.room_no}">
+          <option value="Vacant Clean" ${room.status === "Vacant Clean" ? "selected" : ""}>Vacant Clean</option>
+          <option value="Vacant Dirty" ${room.status === "Vacant Dirty" ? "selected" : ""}>Vacant Dirty</option>
+          <option value="Occupied Clean" ${room.status === "Occupied Clean" ? "selected" : ""}>Occupied Clean</option>
+          <option value="Occupied Dirty" ${room.status === "Occupied Dirty" ? "selected" : ""}>Occupied Dirty</option>
+          <option value="Out of Order" ${room.status === "Out of Order" ? "selected" : ""}>Out of Order</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-small room-status-save-btn" data-room-no="${room.room_no}">Update</button>
+      </div>
     </div>
   `).join("");
 }
@@ -779,6 +830,58 @@ function getFilteredBookings() {
   }
 }
 
+function normalizeRoomNumber(roomNo) {
+  const numeric = Number.parseInt(String(roomNo || "").replace(/\D/g, ""), 10);
+  return Number.isNaN(numeric) ? Number.MAX_SAFE_INTEGER : numeric;
+}
+
+function getVisibleBookings() {
+  const search = state.bookingSearch.trim().toLowerCase();
+  const roomFilter = state.bookingRoomFilter;
+  const sortDirection = state.bookingRoomSort === "desc" ? -1 : 1;
+
+  return getFilteredBookings()
+    .filter((booking) => {
+      if (roomFilter && booking.room_no !== roomFilter) return false;
+      if (!search) return true;
+
+      const searchableText = [
+        booking.id,
+        booking.guest_name,
+        booking.room_no,
+        booking.room_type,
+        booking.guest_phone,
+        booking.document_id_number,
+        booking.market_source
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchableText.includes(search);
+    })
+    .sort((left, right) => {
+      const roomCompare = normalizeRoomNumber(left.room_no) - normalizeRoomNumber(right.room_no);
+      if (roomCompare !== 0) return roomCompare * sortDirection;
+      return (left.id - right.id) * sortDirection;
+    });
+}
+
+function renderBookingRoomFilterOptions() {
+  if (!bookingRoomFilter) return;
+  const roomNumbers = Array.from(new Set([
+    ...ROOM_NUMBERS,
+    ...state.bookings.map((booking) => booking.room_no),
+    ...state.canceledBookings.map((booking) => booking.room_no)
+  ].filter(Boolean))).sort((left, right) => normalizeRoomNumber(left) - normalizeRoomNumber(right));
+
+  bookingRoomFilter.innerHTML = `
+    <option value="">All rooms</option>
+    ${roomNumbers.map((roomNo) => `<option value="${roomNo}">${roomNo}</option>`).join("")}
+  `;
+  bookingRoomFilter.value = state.bookingRoomFilter;
+}
+
 function renderDrilldown() {
   if (!drilldownPanel || !drilldownTableBody) return;
   if (state.bookingFilter === "all") {
@@ -786,7 +889,7 @@ function renderDrilldown() {
     drilldownPrintBtn?.classList.add("hidden");
     return;
   }
-  const rows = getFilteredBookings();
+  const rows = getVisibleBookings();
   const labels = {
     "checked-in": ["Checked-in Rooms", "Guests currently in-house."],
     "checked-out": ["Checked-out Rooms", "Completed departures."],
@@ -893,11 +996,15 @@ function printCurrentReservationList() {
 }
 
 function renderBookings() {
-  const filteredBookings = getFilteredBookings();
+  renderBookingRoomFilterOptions();
+  const filteredBookings = getVisibleBookings();
   bookingsPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers"].includes(state.bookingFilter));
   if (!filteredBookings.length) {
     bookingTableBody.innerHTML = '<tr><td colspan="10" class="empty">No bookings found.</td></tr>';
-    bookingSummary.textContent = state.bookingFilter === "cancellations" ? "No canceled reservations found." : "No bookings found.";
+    const searchSuffix = state.bookingSearch || state.bookingRoomFilter ? " for the current search/filter." : ".";
+    bookingSummary.textContent = state.bookingFilter === "cancellations"
+      ? `No canceled reservations found${searchSuffix}`
+      : `No bookings found${searchSuffix}`;
     clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
     return;
   }
@@ -1069,7 +1176,7 @@ function renderReservationDetail() {
         <p><strong>Total Paid:</strong> ${toCurrency(paymentSummary.total)}</p>
       `;
       reservationActionHint.textContent = canCheckInToday
-        ? "Collect payment for this reservation, then check in the guest."
+        ? "Collect payment now if needed, or check in and keep the remaining balance in the folio."
         : `This guest can be checked in on ${formatDate(booking.check_in_date)}. You can still collect payment now.`;
       reservationCheckInBtn.disabled = !canCheckInToday;
       updateReservationActionPaymentHint();
@@ -1316,25 +1423,42 @@ function printGuestDocument(bookingId) {
         <td>${toCurrency(item.amount)}</td>
       </tr>`).join("")
     : '<tr><td colspan="4">No payments recorded</td></tr>';
-  const taxRows = booking.taxes?.length
-    ? booking.taxes.map((tax) => `
+  const appliedTaxes = (booking.taxes || []).filter((tax) => tax.enabled && Number(tax.applied_amount || 0) > 0);
+  const chargeItems = (booking.charges || []).filter((charge) => Number(charge.amount || 0) > 0);
+  const taxRows = appliedTaxes.length
+    ? appliedTaxes.map((tax) => `
       <tr>
         <td>${tax.name}</td>
         <td>${tax.tax_type === "percent" ? `${tax.rate.toFixed(2)}%` : toCurrency(tax.rate)}</td>
-        <td>${tax.enabled ? "Applied" : "Removed"}</td>
         <td>${toCurrency(tax.applied_amount)}</td>
       </tr>
     `).join("")
-    : '<tr><td colspan="4">No taxes configured</td></tr>';
-  const chargeRows = booking.charges?.length
-    ? booking.charges.map((charge) => `
+    : "";
+  const chargeRows = chargeItems.length
+    ? chargeItems.map((charge) => `
       <tr>
         <td>${formatDateTime(charge.created_at)}</td>
         <td>${charge.description}</td>
         <td>${toCurrency(charge.amount)}</td>
       </tr>
     `).join("")
-    : '<tr><td colspan="3">No manual charges recorded</td></tr>';
+    : "";
+  const taxesSection = appliedTaxes.length ? `
+      <h2>Applied Taxes</h2>
+      <table>
+        <thead><tr><th>Tax</th><th>Rate</th><th>Amount</th></tr></thead>
+        <tbody>${taxRows}</tbody>
+      </table>
+      <div class="total">Taxes: ${toCurrency(booking.tax_total)}</div>
+  ` : "";
+  const chargesSection = chargeItems.length ? `
+      <h2>Manual Charges</h2>
+      <table>
+        <thead><tr><th>Date/Time</th><th>Description</th><th>Amount</th></tr></thead>
+        <tbody>${chargeRows}</tbody>
+      </table>
+      <div class="total">Manual Charges: ${toCurrency(booking.charge_total || 0)}</div>
+  ` : "";
 
   const content = `
     <!DOCTYPE html>
@@ -1381,19 +1505,9 @@ function printGuestDocument(bookingId) {
         <thead><tr><th>Date/Time</th><th>Method</th><th>Add-on</th><th>Amount</th></tr></thead>
         <tbody>${paymentRows}</tbody>
       </table>
-      <h2>Applied Taxes</h2>
-      <table>
-        <thead><tr><th>Tax</th><th>Rate</th><th>Status</th><th>Amount</th></tr></thead>
-        <tbody>${taxRows}</tbody>
-      </table>
-      <h2>Manual Charges</h2>
-      <table>
-        <thead><tr><th>Date/Time</th><th>Description</th><th>Amount</th></tr></thead>
-        <tbody>${chargeRows}</tbody>
-      </table>
+      ${taxesSection}
+      ${chargesSection}
       <div class="total">Room Total: ${toCurrency(booking.room_total)}</div>
-      <div class="total">Manual Charges: ${toCurrency(booking.charge_total || 0)}</div>
-      <div class="total">Taxes: ${toCurrency(booking.tax_total)}</div>
       <div class="total">Reservation Total: ${toCurrency(booking.reservation_total)}</div>
       <div class="total">Total Paid: ${toCurrency(totalPaid)}</div>
       <div class="total">Estimated Balance: ${toCurrency(booking.estimated_balance)}</div>
@@ -1696,17 +1810,15 @@ reservationTopCheckInBtn?.addEventListener("click", async () => {
     showFlash("Open a reservation first.", "error");
     return;
   }
-  if (Number(booking.estimated_balance || 0) > 0) {
-    showFlash("Collect payment first, then click Check In.", "error");
-    reservationActionPanel?.classList.remove("hidden");
-    reservationActionAmount?.focus();
-    return;
-  }
   try {
     await checkInBooking(booking.id);
     await fetchAllData();
     openReservationPage(booking.id);
-    showFlash("Guest checked in successfully.", "success");
+    if (Number(booking.estimated_balance || 0) > 0) {
+      showFlash(`Guest checked in successfully. Remaining balance: ${toCurrency(booking.estimated_balance)}.`, "success");
+    } else {
+      showFlash("Guest checked in successfully.", "success");
+    }
   } catch (error) {
     showFlash(error.message, "error");
   }
@@ -1958,6 +2070,18 @@ reservationActionMethod?.addEventListener("change", updateReservationActionPayme
 folioPaymentMethod?.addEventListener("change", updateFolioPaymentHint);
 document.getElementById("roomType")?.addEventListener("change", autofillNightlyRate);
 document.getElementById("checkInDate")?.addEventListener("change", autofillNightlyRate);
+bookingSearchInput?.addEventListener("input", () => {
+  state.bookingSearch = bookingSearchInput.value;
+  renderBookings();
+});
+bookingRoomFilter?.addEventListener("change", () => {
+  state.bookingRoomFilter = bookingRoomFilter.value;
+  renderBookings();
+});
+bookingRoomSort?.addEventListener("change", () => {
+  state.bookingRoomSort = bookingRoomSort.value;
+  renderBookings();
+});
 [checkInDateInput, checkOutDateInput, overrideRateDate, editCheckInDate, editCheckOutDate, extendCheckOutDateInput]
   .forEach((input) => input?.addEventListener("change", () => {
     syncAllDateDisplays();
@@ -2121,6 +2245,12 @@ drilldownPrintBtn?.addEventListener("click", printCurrentReservationList);
 bookingsPrintBtn?.addEventListener("click", printCurrentReservationList);
 clearFilterBtn?.addEventListener("click", async () => {
   state.bookingFilter = "all";
+  state.bookingSearch = "";
+  state.bookingRoomFilter = "";
+  state.bookingRoomSort = "asc";
+  if (bookingSearchInput) bookingSearchInput.value = "";
+  if (bookingRoomFilter) bookingRoomFilter.value = "";
+  if (bookingRoomSort) bookingRoomSort.value = "asc";
   await fetchAllData();
   setActivePage("bookings");
 });
@@ -2131,6 +2261,16 @@ statsGrid?.addEventListener("click", async (event) => {
   state.bookingFilter = card.dataset.filter;
   await fetchAllData();
   setActivePage("bookings");
+});
+
+document.querySelector(".room-status-metrics")?.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-room-filter]");
+  if (!card) return;
+  state.housekeepingFilter = card.dataset.roomFilter || "";
+  housekeepingPanel?.classList.remove("hidden");
+  if (housekeepingToggleBtn) housekeepingToggleBtn.textContent = "Hide Housekeeping";
+  renderDirtyRooms();
+  housekeepingPanel?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 [arrivingCount, departingCount, stayoversCount].forEach((element) => {
@@ -2156,17 +2296,16 @@ bookingTableBody?.addEventListener("click", async (event) => {
   }
 
   if (checkInBtn) {
-    const booking = getBookingById(checkInBtn.dataset.id);
-    if (booking && Number(booking.estimated_balance || 0) > 0) {
-      openReservationPage(Number(checkInBtn.dataset.id));
-      showFlash("Collect payment on the reservation page before check-in.", "error");
-      return;
-    }
     try {
       await checkInBooking(checkInBtn.dataset.id);
       await fetchAllData();
       openReservationPage(Number(checkInBtn.dataset.id));
-      showFlash("Guest checked in successfully.", "success");
+      const booking = getBookingById(checkInBtn.dataset.id);
+      if (booking && Number(booking.estimated_balance || 0) > 0) {
+        showFlash(`Guest checked in successfully. Remaining balance: ${toCurrency(booking.estimated_balance)}.`, "success");
+      } else {
+        showFlash("Guest checked in successfully.", "success");
+      }
     } catch (error) {
       showFlash(error.message, "error");
     }
@@ -2201,18 +2340,37 @@ bookingTableBody?.addEventListener("click", async (event) => {
 });
 
 dirtyRoomsList?.addEventListener("click", async (event) => {
-  const button = event.target.closest(".mark-clean-btn");
+  const button = event.target.closest(".room-status-save-btn");
   if (!button) return;
+  const select = dirtyRoomsList.querySelector(`.room-status-select[data-room-no="${button.dataset.roomNo}"]`);
+  if (!(select instanceof HTMLSelectElement)) return;
   try {
     await api(`/api/rooms/${button.dataset.roomNo}/status`, {
       method: "POST",
-      body: { status: button.dataset.nextStatus }
+      body: { status: select.value }
     });
     await fetchAllData();
-    showFlash(`Room ${button.dataset.roomNo} marked clean.`, "success");
+    showFlash(`Room ${button.dataset.roomNo} updated to ${select.value}.`, "success");
   } catch (error) {
     showFlash(error.message, "error");
   }
+});
+
+housekeepingToggleBtn?.addEventListener("click", () => {
+  housekeepingPanel?.classList.toggle("hidden");
+  if (!housekeepingPanel?.classList.contains("hidden")) {
+    state.housekeepingFilter = "";
+    renderDirtyRooms();
+    housekeepingPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    housekeepingToggleBtn.textContent = "Hide Housekeeping";
+  } else {
+    housekeepingToggleBtn.textContent = "Housekeeping List";
+  }
+});
+
+housekeepingClearBtn?.addEventListener("click", () => {
+  state.housekeepingFilter = "";
+  renderDirtyRooms();
 });
 
 stayEditForm?.addEventListener("submit", async (event) => {

@@ -475,6 +475,8 @@ select:focus {
 .dirty-rooms-list {
   display: grid;
   gap: 0.55rem;
+  max-height: 420px;
+  overflow: auto;
 }
 
 .dirty-room-row {
@@ -496,6 +498,17 @@ select:focus {
 .dirty-room-meta span {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.housekeeping-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.room-status-select {
+  min-width: 150px;
 }
 
 .modal {

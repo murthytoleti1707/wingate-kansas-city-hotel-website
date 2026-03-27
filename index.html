@@ -119,15 +119,25 @@
                   <h3>Room Status</h3>
                   <p class="panel-hint">Live room availability and occupancy counts.</p>
                 </div>
+                <div class="ops-actions">
+                  <button id="housekeepingToggleBtn" type="button" class="btn btn-secondary btn-small">Housekeeping List</button>
+                </div>
               </div>
               <div class="ops-metrics room-status-metrics">
-                <div><span>Vacant Clean</span><strong id="vacantCleanCount">0</strong></div>
-                <div><span>Vacant Dirty</span><strong id="vacantDirtyCount">0</strong></div>
-                <div><span>Occupied Clean</span><strong id="occupiedCleanCount">0</strong></div>
-                <div><span>Occupied Dirty</span><strong id="occupiedDirtyCount">0</strong></div>
+                <div data-room-filter="Vacant Clean"><span>Vacant Clean</span><strong id="vacantCleanCount">0</strong></div>
+                <div data-room-filter="Vacant Dirty"><span>Vacant Dirty</span><strong id="vacantDirtyCount">0</strong></div>
+                <div data-room-filter="Occupied Clean"><span>Occupied Clean</span><strong id="occupiedCleanCount">0</strong></div>
+                <div data-room-filter="Occupied Dirty"><span>Occupied Dirty</span><strong id="occupiedDirtyCount">0</strong></div>
+                <div data-room-filter="Out of Order"><span>Out of Order</span><strong id="outOfOrderCount">0</strong></div>
               </div>
-              <div id="housekeepingPanel" class="housekeeping-panel">
-                <h4>Dirty Rooms</h4>
+              <div id="housekeepingPanel" class="housekeeping-panel hidden">
+                <div class="table-tools">
+                  <div>
+                    <h4 id="housekeepingTitle">Housekeeping List</h4>
+                    <p id="housekeepingHint" class="panel-hint">Select any room number and update it to clean or dirty.</p>
+                  </div>
+                  <button id="housekeepingClearBtn" type="button" class="btn btn-secondary btn-small hidden">Show All Rooms</button>
+                </div>
                 <div id="dirtyRoomsList" class="dirty-rooms-list"></div>
               </div>
             </section>
@@ -327,6 +337,23 @@
             <p class="panel-hint">Complete reservation list with rate, balance, payment and status details.</p>
             <div class="table-tools">
               <p id="bookingSummary" class="muted">Showing all bookings.</p>
+              <label>
+                Search
+                <input id="bookingSearchInput" type="search" placeholder="Search guest, room, phone, or ID" />
+              </label>
+              <label>
+                Room No.
+                <select id="bookingRoomFilter">
+                  <option value="">All rooms</option>
+                </select>
+              </label>
+              <label>
+                Room Order
+                <select id="bookingRoomSort">
+                  <option value="asc">Ascending</option>
+                  <option value="desc">Descending</option>
+                </select>
+              </label>
               <button id="bookingsPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print List</button>
               <button id="clearFilterBtn" type="button" class="btn btn-secondary btn-small hidden">Clear Filter</button>
             </div>
@@ -383,7 +410,7 @@
               </label>
               <label>
                 Room No.
-                <input id="roomNo" type="text" required />
+                <input id="roomNo" type="text" list="roomNumberOptions" placeholder="Select room number" required />
               </label>
               <label>
                 Occupants
@@ -403,7 +430,7 @@
               </label>
               <label>
                 Phone Number
-                <input id="guestPhone" type="tel" required />
+                <input id="guestPhone" type="tel" />
               </label>
               <label>
                 Address
@@ -441,7 +468,7 @@
 
           <section id="wizardStepTwo" class="panel hidden">
             <h3>Collect Payment & Check-in</h3>
-            <p class="panel-hint">Step 2 of 2: take payment first, then check in on the actual arrival date.</p>
+            <p class="panel-hint">Step 2 of 2: collect payment now if needed, or check in and keep the balance in the folio.</p>
             <div id="wizardBookingSummary" class="reservation-meta"></div>
             <form id="paymentForm" class="form-grid">
               <label>

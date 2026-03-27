@@ -13,7 +13,14 @@ DB_PATH = Path(os.getenv("HOTEL_DB_PATH", str(BASE_DIR / "hotel.db")))
 APP_TIMEZONE = ZoneInfo(os.getenv("APP_TIMEZONE", "America/Chicago"))
 DEFAULT_HOTEL_NAME = "Wingate Kansas City"
 DEFAULT_HOTEL_CODE = "wingate-kansas-city"
-ROOM_NUMBERS = [str(number) for number in range(100, 132)]
+ROOM_NUMBERS = (
+  [str(number) for number in range(100, 132)] +
+  [str(number) for number in range(150, 182)] +
+  [str(number) for number in range(200, 232)] +
+  [str(number) for number in range(250, 282)] +
+  [str(number) for number in range(300, 332)] +
+  [str(number) for number in range(350, 382)]
+)
 ROOM_STATUS_VALUES = {"Vacant Clean", "Vacant Dirty", "Occupied Clean", "Occupied Dirty", "Out of Order"}
 
 
@@ -905,8 +912,10 @@ def create_booking(user):
   check_in_date = (payload.get("checkInDate") or "").strip()
   check_out_date = (payload.get("checkOutDate") or "").strip()
 
-  if not all([guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date]):
+  if not all([guest_name, room_type, room_no, check_in_date, check_out_date]):
     return jsonify({"error": "All booking fields are required"}), 400
+  if room_no not in ROOM_NUMBERS:
+    return jsonify({"error": "Please select a valid room number"}), 400
   if not parse_iso_date(check_in_date) or not parse_iso_date(check_out_date):
     return jsonify({"error": "Date format must be YYYY-MM-DD"}), 400
   if check_out_date < check_in_date:
@@ -1011,9 +1020,6 @@ def checkin_booking(user, booking_id):
   if booking["check_in_date"] != today_iso():
     conn.close()
     return jsonify({"error": "Guests can only be checked in on the actual check-in date"}), 409
-  if booking_payment_total(conn, booking_id) <= 0:
-    conn.close()
-    return jsonify({"error": "Collect payment before check-in"}), 409
 
   conn.execute(
     "UPDATE bookings SET status = 'Checked-in', checked_in_at = ?, checked_out_at = NULL WHERE id = ?",
@@ -1114,6 +1120,9 @@ def update_booking(user, booking_id):
   if not new_room_no:
     conn.close()
     return jsonify({"error": "Room number is required"}), 400
+  if new_room_no not in ROOM_NUMBERS:
+    conn.close()
+    return jsonify({"error": "Please select a valid room number"}), 400
   if booking["status"] == "Checked-in" and new_check_in_date != booking["check_in_date"]:
     conn.close()
     return jsonify({"error": "Checked-in reservations cannot change the original check-in date"}), 409
