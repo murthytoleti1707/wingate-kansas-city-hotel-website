@@ -97,9 +97,21 @@
                 </div>
               </div>
               <div class="ops-metrics reservations-metrics">
-                <div data-filter="arrivals"><span>Arriving</span><strong id="arrivingCount">0</strong></div>
-                <div data-filter="departures"><span>Departing</span><strong id="departingCount">0</strong></div>
-                <div data-filter="stayovers"><span>Stayovers</span><strong id="stayoversCount">0</strong></div>
+                <div data-filter="arrivals">
+                  <span>Arriving</span>
+                  <strong id="arrivingCount">0</strong>
+                  <button type="button" class="btn btn-secondary btn-small reservation-print-btn" data-print-filter="arrivals">Print</button>
+                </div>
+                <div data-filter="departures">
+                  <span>Departing</span>
+                  <strong id="departingCount">0</strong>
+                  <button type="button" class="btn btn-secondary btn-small reservation-print-btn" data-print-filter="departures">Print</button>
+                </div>
+                <div data-filter="stayovers">
+                  <span>Stayovers</span>
+                  <strong id="stayoversCount">0</strong>
+                  <button type="button" class="btn btn-secondary btn-small reservation-print-btn" data-print-filter="stayovers">Print</button>
+                </div>
               </div>
             </section>
 
