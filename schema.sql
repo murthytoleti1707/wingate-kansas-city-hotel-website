@@ -110,3 +110,17 @@ CREATE TABLE IF NOT EXISTS room_inventory (
   UNIQUE(hotel_id, room_no),
   FOREIGN KEY (hotel_id) REFERENCES hotels(id)
 );
+
+CREATE TABLE IF NOT EXISTS bank_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  hotel_id INTEGER NOT NULL,
+  bank_date TEXT NOT NULL,
+  opening_amount REAL NOT NULL DEFAULT 0,
+  opened_at TEXT NOT NULL,
+  closed_at TEXT,
+  closing_cash REAL,
+  closing_card REAL,
+  closing_total REAL,
+  UNIQUE(hotel_id, bank_date),
+  FOREIGN KEY (hotel_id) REFERENCES hotels(id)
+);

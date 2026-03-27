@@ -111,6 +111,17 @@
                 </div>
               </div>
               <div id="revenueCards" class="revenue-cards"></div>
+              <div id="bankPanel" class="bank-panel">
+                <div>
+                  <h4>Bank</h4>
+                  <p id="bankStatusText" class="panel-hint">Open bank to begin today&apos;s cash and card tracking.</p>
+                </div>
+                <div class="bank-actions">
+                  <button id="openBankBtn" type="button" class="btn btn-secondary btn-small">Open Bank</button>
+                  <button id="closeBankBtn" type="button" class="btn btn-primary btn-small hidden">Close Bank</button>
+                  <button id="printBankBtn" type="button" class="btn btn-secondary btn-small hidden">Print Bank</button>
+                </div>
+              </div>
             </section>
 
             <section class="panel dashboard-card">
@@ -337,25 +348,27 @@
             <p class="panel-hint">Complete reservation list with rate, balance, payment and status details.</p>
             <div class="table-tools">
               <p id="bookingSummary" class="muted">Showing all bookings.</p>
-              <label>
-                Search
-                <input id="bookingSearchInput" type="search" placeholder="Search guest, room, phone, or ID" />
-              </label>
-              <label>
-                Room No.
-                <select id="bookingRoomFilter">
-                  <option value="">All rooms</option>
-                </select>
-              </label>
-              <label>
-                Room Order
-                <select id="bookingRoomSort">
-                  <option value="asc">Ascending</option>
-                  <option value="desc">Descending</option>
-                </select>
-              </label>
-              <button id="bookingsPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print List</button>
-              <button id="clearFilterBtn" type="button" class="btn btn-secondary btn-small hidden">Clear Filter</button>
+              <div class="table-tools-actions">
+                <label>
+                  Search
+                  <input id="bookingSearchInput" type="search" placeholder="Search guest, room, phone, or ID" />
+                </label>
+                <label>
+                  Room No.
+                  <select id="bookingRoomFilter">
+                    <option value="">All rooms</option>
+                  </select>
+                </label>
+                <label>
+                  Room Order
+                  <select id="bookingRoomSort">
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                  </select>
+                </label>
+                <button id="clearFilterBtn" type="button" class="btn btn-secondary btn-small hidden">Clear Filter</button>
+                <button id="bookingsPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print List</button>
+              </div>
             </div>
             <div class="table-wrap">
               <table>

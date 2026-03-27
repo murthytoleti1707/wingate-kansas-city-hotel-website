@@ -394,6 +394,22 @@ def migrate_db(conn):
     )
     """
   )
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS bank_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hotel_id INTEGER NOT NULL,
+      bank_date TEXT NOT NULL,
+      opening_amount REAL NOT NULL DEFAULT 0,
+      opened_at TEXT NOT NULL,
+      closed_at TEXT,
+      closing_cash REAL,
+      closing_card REAL,
+      closing_total REAL,
+      UNIQUE(hotel_id, bank_date)
+    )
+    """
+  )
   seed_room_inventory(conn, hotel_id)
 
 
@@ -581,6 +597,47 @@ def month_bounds(month_value):
   else:
     next_month = datetime(month_start.year, month_start.month + 1, 1)
   return month_value, month_start, next_month
+
+
+def bank_summary_for_date(conn, hotel_id, bank_date):
+  session_row = conn.execute(
+    """
+    SELECT id, hotel_id, bank_date, opening_amount, opened_at, closed_at,
+           closing_cash, closing_card, closing_total
+    FROM bank_sessions
+    WHERE hotel_id = ? AND bank_date = ?
+    """,
+    (hotel_id, bank_date)
+  ).fetchone()
+  payment_rows = conn.execute(
+    """
+    SELECT p.method, COALESCE(SUM(p.amount), 0) AS total
+    FROM payments p
+    JOIN bookings b ON b.id = p.booking_id
+    WHERE b.hotel_id = ?
+      AND substr(p.created_at, 1, 10) = ?
+    GROUP BY p.method
+    """,
+    (hotel_id, bank_date)
+  ).fetchall()
+  totals = {"Cash": 0.0, "Card": 0.0}
+  for row in payment_rows:
+    totals[row["method"]] = float(row["total"] or 0)
+  total_amount = round(totals["Cash"] + totals["Card"], 2)
+  return {
+    "opened": bool(session_row),
+    "closed": bool(session_row and session_row["closed_at"]),
+    "bankDate": bank_date,
+    "openingAmount": float(session_row["opening_amount"] or 0) if session_row else 0.0,
+    "openedAt": session_row["opened_at"] if session_row else None,
+    "closedAt": session_row["closed_at"] if session_row else None,
+    "cashTotal": round(totals["Cash"], 2),
+    "cardTotal": round(totals["Card"], 2),
+    "total": total_amount,
+    "closingCash": float(session_row["closing_cash"] or 0) if session_row and session_row["closing_cash"] is not None else round(totals["Cash"], 2),
+    "closingCard": float(session_row["closing_card"] or 0) if session_row and session_row["closing_card"] is not None else round(totals["Card"], 2),
+    "closingTotal": float(session_row["closing_total"] or 0) if session_row and session_row["closing_total"] is not None else total_amount
+  }
 
 
 @app.route("/")
@@ -1721,6 +1778,82 @@ def monthly_report(user):
       "revenue": revenue
     }
   )
+
+
+@app.get("/api/bank")
+@login_required
+def bank_status(user):
+  conn = get_db()
+  summary = bank_summary_for_date(conn, active_hotel_id_for_user(user), today_iso())
+  conn.close()
+  return jsonify(summary)
+
+
+@app.post("/api/bank/open")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def open_bank(user):
+  payload = request.get_json(silent=True) or {}
+  opening_amount = payload.get("openingAmount", 0)
+  try:
+    opening_amount = round(float(opening_amount or 0), 2)
+  except (TypeError, ValueError):
+    return jsonify({"error": "Opening amount must be numeric"}), 400
+
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  bank_date = today_iso()
+  existing = conn.execute(
+    "SELECT id FROM bank_sessions WHERE hotel_id = ? AND bank_date = ?",
+    (hotel_id, bank_date)
+  ).fetchone()
+  if existing:
+    conn.close()
+    return jsonify({"error": "Bank is already open for today"}), 409
+  conn.execute(
+    """
+    INSERT INTO bank_sessions (hotel_id, bank_date, opening_amount, opened_at)
+    VALUES (?, ?, ?, ?)
+    """,
+    (hotel_id, bank_date, opening_amount, utc_now_iso())
+  )
+  conn.commit()
+  summary = bank_summary_for_date(conn, hotel_id, bank_date)
+  conn.close()
+  return jsonify(summary), 201
+
+
+@app.post("/api/bank/close")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def close_bank(user):
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  bank_date = today_iso()
+  session_row = conn.execute(
+    "SELECT id, closed_at FROM bank_sessions WHERE hotel_id = ? AND bank_date = ?",
+    (hotel_id, bank_date)
+  ).fetchone()
+  if not session_row:
+    conn.close()
+    return jsonify({"error": "Open the bank first"}), 409
+  if session_row["closed_at"]:
+    summary = bank_summary_for_date(conn, hotel_id, bank_date)
+    conn.close()
+    return jsonify(summary)
+  summary = bank_summary_for_date(conn, hotel_id, bank_date)
+  conn.execute(
+    """
+    UPDATE bank_sessions
+    SET closed_at = ?, closing_cash = ?, closing_card = ?, closing_total = ?
+    WHERE id = ?
+    """,
+    (utc_now_iso(), summary["cashTotal"], summary["cardTotal"], summary["total"], session_row["id"])
+  )
+  conn.commit()
+  updated_summary = bank_summary_for_date(conn, hotel_id, bank_date)
+  conn.close()
+  return jsonify(updated_summary)
 
 
 init_db()

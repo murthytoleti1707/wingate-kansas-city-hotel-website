@@ -25,6 +25,17 @@ const state = {
     paymentsCount: 0,
     revenue: 0
   },
+  bank: {
+    opened: false,
+    closed: false,
+    bankDate: "",
+    openingAmount: 0,
+    openedAt: null,
+    closedAt: null,
+    cashTotal: 0,
+    cardTotal: 0,
+    total: 0
+  },
   roomRates: {
     month: "",
     defaults: {},
@@ -74,6 +85,10 @@ const statsGrid = document.getElementById("statsGrid");
 const availableRoomsCount = document.getElementById("availableRoomsCount");
 const todayRateCards = document.getElementById("todayRateCards");
 const revenueCards = document.getElementById("revenueCards");
+const bankStatusText = document.getElementById("bankStatusText");
+const openBankBtn = document.getElementById("openBankBtn");
+const closeBankBtn = document.getElementById("closeBankBtn");
+const printBankBtn = document.getElementById("printBankBtn");
 const rateCalendarBtn = document.getElementById("rateCalendarBtn");
 const rateCalendarModal = document.getElementById("rateCalendarModal");
 const rateCalendarGrid = document.getElementById("rateCalendarGrid");
@@ -484,7 +499,7 @@ function renderRevenueCards() {
     .filter((payment) => String(payment.created_at || "").slice(0, 10) === today)
     .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   revenueCards.innerHTML = `
-    <article class="revenue-card">
+    <article class="revenue-card" data-booking-filter="revenue-today">
       <span>Revenue Today</span>
       <strong>${toCurrency(todayRevenue)}</strong>
     </article>
@@ -497,6 +512,32 @@ function renderRevenueCards() {
       <strong>${state.monthly.bookingsCreated || 0}</strong>
     </article>
   `;
+}
+
+function renderBankPanel() {
+  if (!bankStatusText) return;
+  const bank = state.bank || {};
+  if (!bank.opened) {
+    bankStatusText.textContent = "Open bank to begin today's cash and card tracking.";
+    openBankBtn?.classList.remove("hidden");
+    closeBankBtn?.classList.add("hidden");
+    printBankBtn?.classList.add("hidden");
+    return;
+  }
+
+  const totalsText = `Cash: ${toCurrency(bank.cashTotal || 0)} | Card: ${toCurrency(bank.cardTotal || 0)} | Total: ${toCurrency(bank.total || 0)}`;
+  if (bank.closed) {
+    bankStatusText.textContent = `Bank closed for today. ${totalsText}`;
+    openBankBtn?.classList.add("hidden");
+    closeBankBtn?.classList.add("hidden");
+    printBankBtn?.classList.remove("hidden");
+    return;
+  }
+
+  bankStatusText.textContent = `Bank is open. ${totalsText}`;
+  openBankBtn?.classList.add("hidden");
+  closeBankBtn?.classList.remove("hidden");
+  printBankBtn?.classList.remove("hidden");
 }
 
 function renderRateCalendar() {
@@ -564,13 +605,15 @@ function printMonthlyReport() {
       <tr>
         <td>#${booking.id}</td>
         <td>${booking.guest_name}</td>
+        <td>${booking.room_no}</td>
         <td>${formatDate(booking.check_in_date)}</td>
         <td>${formatDate(booking.check_out_date)}</td>
         <td>${booking.status}</td>
         <td>${toCurrency(booking.room_total)}</td>
+        <td>${toCurrency(booking.estimated_balance)}</td>
       </tr>
     `).join("")
-    : '<tr><td colspan="6">No reservations for this month.</td></tr>';
+    : '<tr><td colspan="8">No reservations for this month.</td></tr>';
 
   const content = `
     <!DOCTYPE html>
@@ -619,10 +662,12 @@ function printMonthlyReport() {
           <tr>
             <th>ID</th>
             <th>Guest</th>
+            <th>Room No.</th>
             <th>Check-in</th>
             <th>Check-out</th>
             <th>Status</th>
             <th>Room Total</th>
+            <th>Balance Left</th>
           </tr>
         </thead>
         <tbody>${bookingRows}</tbody>
@@ -635,6 +680,51 @@ function printMonthlyReport() {
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     showFlash("Please allow pop-ups to print the monthly report.", "error");
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(content);
+  printWindow.document.close();
+}
+
+function printBankSummary() {
+  if (!state.bank?.opened) {
+    showFlash("Open bank first.", "error");
+    return;
+  }
+  const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
+  const content = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <title>Bank Summary</title>
+      <style>
+        body { font-family: Georgia, serif; padding: 24px; color: #2b2218; }
+        h1, h2 { margin: 0 0 8px; }
+        p { margin: 0 0 10px; }
+        .summary { margin: 18px 0; display: grid; gap: 10px; }
+        .summary div { border: 1px solid #d8c6aa; border-radius: 10px; padding: 10px 12px; }
+      </style>
+    </head>
+    <body>
+      <h1>${hotelName}</h1>
+      <h2>Bank Summary - ${formatDate(state.bank.bankDate)}</h2>
+      <p><strong>Status:</strong> ${state.bank.closed ? "Closed" : "Open"}</p>
+      <div class="summary">
+        <div><strong>Opening Amount:</strong> ${toCurrency(state.bank.openingAmount || 0)}</div>
+        <div><strong>Cash Payments:</strong> ${toCurrency(state.bank.cashTotal || 0)}</div>
+        <div><strong>Card Payments:</strong> ${toCurrency(state.bank.cardTotal || 0)}</div>
+        <div><strong>Total Revenue:</strong> ${toCurrency(state.bank.total || 0)}</div>
+      </div>
+      <script>window.onload = function(){ window.print(); };</script>
+    </body>
+    </html>
+  `;
+
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    showFlash("Please allow pop-ups to print the bank summary.", "error");
     return;
   }
   printWindow.document.open();
@@ -825,6 +915,14 @@ function getFilteredBookings() {
       );
     case "cancellations":
       return state.canceledBookings;
+    case "revenue-today": {
+      const bookingIds = new Set(
+        state.payments
+          .filter((payment) => String(payment.created_at || "").slice(0, 10) === today)
+          .map((payment) => Number(payment.booking_id))
+      );
+      return state.bookings.filter((booking) => bookingIds.has(Number(booking.id)));
+    }
     default:
       return state.bookings;
   }
@@ -896,7 +994,8 @@ function renderDrilldown() {
     arrivals: ["Arrivals Today", "Reservations scheduled to arrive today."],
     stayovers: ["Stayovers Today", "Guests who are currently in-house and not due to check out today."],
     departures: ["Departures Today", "Guests who are due to check out today."],
-    cancellations: ["Canceled Reservations", "Reservations that were canceled and removed from active bookings."]
+    cancellations: ["Canceled Reservations", "Reservations that were canceled and removed from active bookings."],
+    "revenue-today": ["Revenue Today", "Reservations with payments posted today."]
   };
   const [title, hint] = labels[state.bookingFilter] || ["Detail View", "Bookings matching the selected tile."];
   drilldownPanel.classList.remove("hidden");
@@ -921,21 +1020,47 @@ function renderDrilldown() {
 }
 
 function printCurrentReservationList() {
-  if (!["arrivals", "departures", "stayovers"].includes(state.bookingFilter)) {
-    showFlash("Open Arriving, Departing, or Stayovers first.", "error");
+  if (!["arrivals", "departures", "stayovers", "revenue-today"].includes(state.bookingFilter)) {
+    showFlash("Open Arriving, Departing, Stayovers, or Revenue Today first.", "error");
     return;
   }
 
   const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
-  const rows = getFilteredBookings();
+  const rows = getVisibleBookings();
+  const isRevenueToday = state.bookingFilter === "revenue-today";
+  const today = getTodayIso();
+  const todayPayments = state.payments.filter((payment) => String(payment.created_at || "").slice(0, 10) === today);
+  const cashTotal = todayPayments
+    .filter((payment) => payment.method === "Cash")
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const cardTotal = todayPayments
+    .filter((payment) => payment.method === "Card")
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const totalRevenue = todayPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const titles = {
     arrivals: "Arriving List",
     departures: "Departing List",
-    stayovers: "Stayovers List"
+    stayovers: "Stayovers List",
+    "revenue-today": "Revenue Today"
   };
   const title = titles[state.bookingFilter] || "Reservation List";
   const tableRows = rows.length
-    ? rows.map((booking) => `
+    ? rows.map((booking) => {
+      const bookingPayments = todayPayments.filter((payment) => Number(payment.booking_id) === Number(booking.id));
+      const bookingRevenue = bookingPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      const paymentMethods = bookingPayments.length
+        ? Array.from(new Set(bookingPayments.map((payment) => payment.method))).join(", ")
+        : "-";
+
+      return isRevenueToday ? `
+      <tr>
+        <td>#${booking.id}</td>
+        <td>${booking.guest_name}</td>
+        <td>${booking.room_no}</td>
+        <td>${paymentMethods}</td>
+        <td>${toCurrency(bookingRevenue)}</td>
+      </tr>
+    ` : `
       <tr>
         <td>#${booking.id}</td>
         <td>${booking.guest_name}</td>
@@ -944,8 +1069,45 @@ function printCurrentReservationList() {
         <td>${formatDate(booking.check_out_date)}</td>
         <td>${booking.status}</td>
       </tr>
-    `).join("")
-    : '<tr><td colspan="6">No reservations found.</td></tr>';
+    `;
+    }).join("")
+    : isRevenueToday
+      ? '<tr><td colspan="5">No revenue recorded today.</td></tr>'
+      : '<tr><td colspan="6">No reservations found.</td></tr>';
+
+  const summaryBlock = isRevenueToday
+    ? `
+      <p><strong>Printed On:</strong> ${formatDateTime(new Date().toISOString())}</p>
+      <p><strong>Total Reservations:</strong> ${rows.length}</p>
+      <p><strong>Cash Revenue:</strong> ${toCurrency(cashTotal)}</p>
+      <p><strong>Card Revenue:</strong> ${toCurrency(cardTotal)}</p>
+      <p><strong>Total Revenue Today:</strong> ${toCurrency(totalRevenue)}</p>
+    `
+    : `
+      <p><strong>Printed On:</strong> ${formatDateTime(new Date().toISOString())}</p>
+      <p><strong>Total Reservations:</strong> ${rows.length}</p>
+    `;
+
+  const tableHeader = isRevenueToday
+    ? `
+          <tr>
+            <th>ID</th>
+            <th>Guest</th>
+            <th>Room No.</th>
+            <th>Payment Method</th>
+            <th>Revenue</th>
+          </tr>
+      `
+    : `
+          <tr>
+            <th>ID</th>
+            <th>Guest</th>
+            <th>Room</th>
+            <th>Check-in</th>
+            <th>Check-out</th>
+            <th>Status</th>
+          </tr>
+      `;
 
   const content = `
     <!DOCTYPE html>
@@ -965,18 +1127,10 @@ function printCurrentReservationList() {
     <body>
       <h1>${hotelName}</h1>
       <h2>${title}</h2>
-      <p><strong>Printed On:</strong> ${formatDateTime(new Date().toISOString())}</p>
-      <p><strong>Total Reservations:</strong> ${rows.length}</p>
+      ${summaryBlock}
       <table>
         <thead>
-          <tr>
-            <th>ID</th>
-            <th>Guest</th>
-            <th>Room</th>
-            <th>Check-in</th>
-            <th>Check-out</th>
-            <th>Status</th>
-          </tr>
+          ${tableHeader}
         </thead>
         <tbody>${tableRows}</tbody>
       </table>
@@ -998,7 +1152,7 @@ function printCurrentReservationList() {
 function renderBookings() {
   renderBookingRoomFilterOptions();
   const filteredBookings = getVisibleBookings();
-  bookingsPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers"].includes(state.bookingFilter));
+  bookingsPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers", "revenue-today"].includes(state.bookingFilter));
   if (!filteredBookings.length) {
     bookingTableBody.innerHTML = '<tr><td colspan="10" class="empty">No bookings found.</td></tr>';
     const searchSuffix = state.bookingSearch || state.bookingRoomFilter ? " for the current search/filter." : ".";
@@ -1025,10 +1179,6 @@ function renderBookings() {
     }
     if (booking.status === "Checked-in") {
       actions.push(`<button class="btn btn-small checkout-btn" data-id="${booking.id}">Check Out</button>`);
-      actions.push(`<button class="btn btn-small btn-secondary editstay-btn" data-id="${booking.id}">Edit Stay</button>`);
-    }
-    if (booking.status === "Checked-in" || booking.status === "Checked-out" || booking.status === "Canceled") {
-      actions.push(`<button class="btn btn-small btn-secondary print-btn" data-id="${booking.id}">Print</button>`);
     }
 
     return `
@@ -1055,7 +1205,9 @@ function renderBookings() {
 
   bookingSummary.textContent = state.bookingFilter === "cancellations"
     ? `Showing ${filteredBookings.length} canceled reservation(s).`
-    : `Showing ${filteredBookings.length} booking(s).`;
+    : state.bookingFilter === "revenue-today"
+      ? `Showing ${filteredBookings.length} reservation(s) with revenue posted today.`
+      : `Showing ${filteredBookings.length} booking(s).`;
   clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
 }
 
@@ -1575,16 +1727,18 @@ async function fetchAllData() {
   if (state.currentUser.role === "admin") {
     await loadHotels();
   }
-  const [bookings, canceledBookings, payments, stats] = await Promise.all([
+  const [bookings, canceledBookings, payments, stats, bank] = await Promise.all([
     api("/api/bookings"),
     api("/api/bookings/cancellations"),
     api("/api/payments"),
-    api("/api/stats")
+    api("/api/stats"),
+    api("/api/bank")
   ]);
   state.bookings = bookings;
   state.canceledBookings = canceledBookings;
   state.payments = payments;
   state.stats = stats;
+  state.bank = bank;
   state.roomStatuses = await api("/api/rooms");
   await loadRoomRates(getCurrentMonthValue());
   if (["admin", "manager"].includes(state.currentUser.role)) {
@@ -1602,6 +1756,7 @@ async function fetchAllData() {
     };
   }
   renderStats();
+  renderBankPanel();
   renderBookings();
   renderMonthly();
   renderRatesEditor();
@@ -2243,6 +2398,26 @@ rateCalendarModal?.addEventListener("click", (event) => {
 printMonthlyReportBtn?.addEventListener("click", printMonthlyReport);
 drilldownPrintBtn?.addEventListener("click", printCurrentReservationList);
 bookingsPrintBtn?.addEventListener("click", printCurrentReservationList);
+openBankBtn?.addEventListener("click", async () => {
+  try {
+    state.bank = await api("/api/bank/open", { method: "POST", body: { openingAmount: 0 } });
+    renderBankPanel();
+    showFlash("Bank opened for today.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+closeBankBtn?.addEventListener("click", async () => {
+  try {
+    state.bank = await api("/api/bank/close", { method: "POST" });
+    renderBankPanel();
+    printBankSummary();
+    showFlash("Bank closed for today.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+printBankBtn?.addEventListener("click", printBankSummary);
 clearFilterBtn?.addEventListener("click", async () => {
   state.bookingFilter = "all";
   state.bookingSearch = "";
@@ -2259,6 +2434,14 @@ statsGrid?.addEventListener("click", async (event) => {
   const card = event.target.closest("[data-filter]");
   if (!card) return;
   state.bookingFilter = card.dataset.filter;
+  await fetchAllData();
+  setActivePage("bookings");
+});
+
+revenueCards?.addEventListener("click", async (event) => {
+  const card = event.target.closest("[data-booking-filter]");
+  if (!card) return;
+  state.bookingFilter = card.dataset.bookingFilter;
   await fetchAllData();
   setActivePage("bookings");
 });
@@ -2287,8 +2470,6 @@ bookingTableBody?.addEventListener("click", async (event) => {
   const openBtn = event.target.closest(".open-btn");
   const checkInBtn = event.target.closest(".checkin-btn");
   const checkOutBtn = event.target.closest(".checkout-btn");
-  const editStayBtn = event.target.closest(".editstay-btn");
-  const printBtn = event.target.closest(".print-btn");
 
   if (openBtn) {
     openReservationPage(Number(openBtn.dataset.id));
@@ -2327,15 +2508,6 @@ bookingTableBody?.addEventListener("click", async (event) => {
       showFlash(error.message, "error");
     }
     return;
-  }
-
-  if (editStayBtn) {
-    openReservationPage(Number(editStayBtn.dataset.id));
-    return;
-  }
-
-  if (printBtn) {
-    printGuestDocument(Number(printBtn.dataset.id));
   }
 });
 
