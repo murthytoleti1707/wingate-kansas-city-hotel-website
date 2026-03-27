@@ -251,7 +251,7 @@ function syncDateMinimums() {
   if (editCheckOutDate) editCheckOutDate.min = editCheckInDate?.value || "";
   if (extendCheckOutDateInput) {
     const booking = getBookingById(extendBookingIdInput?.value);
-    extendCheckOutDateInput.min = booking?.check_out_date || "";
+    extendCheckOutDateInput.min = booking?.check_in_date || "";
   }
 }
 
