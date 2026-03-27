@@ -13,6 +13,8 @@ DB_PATH = Path(os.getenv("HOTEL_DB_PATH", str(BASE_DIR / "hotel.db")))
 APP_TIMEZONE = ZoneInfo(os.getenv("APP_TIMEZONE", "America/Chicago"))
 DEFAULT_HOTEL_NAME = "Wingate Kansas City"
 DEFAULT_HOTEL_CODE = "wingate-kansas-city"
+ROOM_NUMBERS = [str(number) for number in range(100, 132)]
+ROOM_STATUS_VALUES = {"Vacant Clean", "Vacant Dirty", "Occupied Clean", "Occupied Dirty", "Out of Order"}
 
 
 def load_env_file():
@@ -103,6 +105,57 @@ def ensure_default_taxes(conn, hotel_id):
     )
 
 
+def seed_room_inventory(conn, hotel_id):
+  for room_no in ROOM_NUMBERS:
+    conn.execute(
+      """
+      INSERT INTO room_inventory (hotel_id, room_no, status, updated_at)
+      VALUES (?, ?, 'Vacant Clean', ?)
+      ON CONFLICT(hotel_id, room_no) DO NOTHING
+      """,
+      (hotel_id, room_no, utc_now_iso())
+    )
+
+
+def set_room_status(conn, hotel_id, room_no, status):
+  if status not in ROOM_STATUS_VALUES:
+    raise ValueError(f"Invalid room status: {status}")
+  conn.execute(
+    """
+    INSERT INTO room_inventory (hotel_id, room_no, status, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(hotel_id, room_no)
+    DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+    """,
+    (hotel_id, room_no, status, utc_now_iso())
+  )
+
+
+def room_status_counts(conn, hotel_id):
+  rows = conn.execute(
+    """
+    SELECT status, COUNT(*) AS count
+    FROM room_inventory
+    WHERE hotel_id = ?
+    GROUP BY status
+    """,
+    (hotel_id,)
+  ).fetchall()
+  counts = {row["status"]: int(row["count"]) for row in rows}
+  vacant_clean = counts.get("Vacant Clean", 0)
+  vacant_dirty = counts.get("Vacant Dirty", 0)
+  occupied_clean = counts.get("Occupied Clean", 0)
+  occupied_dirty = counts.get("Occupied Dirty", 0)
+  return {
+    "availableRooms": vacant_clean,
+    "vacantClean": vacant_clean,
+    "vacantDirty": vacant_dirty,
+    "occupiedClean": occupied_clean,
+    "occupiedDirty": occupied_dirty,
+    "outOfOrder": counts.get("Out of Order", 0)
+  }
+
+
 def init_db():
   schema = (BASE_DIR / "schema.sql").read_text(encoding="utf-8")
   conn = get_db()
@@ -110,6 +163,7 @@ def init_db():
   migrate_db(conn)
   default_hotel_id = ensure_default_hotel(conn)
   ensure_default_taxes(conn, default_hotel_id)
+  seed_room_inventory(conn, default_hotel_id)
 
   defaults = [
     ("admin", "admin", "admin", default_hotel_id),
@@ -265,6 +319,19 @@ def migrate_db(conn):
     """
   )
   ensure_default_taxes(conn, hotel_id)
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS room_inventory (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hotel_id INTEGER NOT NULL,
+      room_no TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('Vacant Clean', 'Vacant Dirty', 'Occupied Clean', 'Occupied Dirty', 'Out of Order')),
+      updated_at TEXT NOT NULL,
+      UNIQUE(hotel_id, room_no)
+    )
+    """
+  )
+  seed_room_inventory(conn, hotel_id)
 
 
 def current_user():
@@ -532,6 +599,7 @@ def create_hotel(user):
     (name, code, utc_now_iso())
   )
   ensure_default_taxes(conn, cursor.lastrowid)
+  seed_room_inventory(conn, cursor.lastrowid)
   conn.commit()
   hotel = conn.execute(
     "SELECT id, name, code, created_at FROM hotels WHERE id = ?",
@@ -674,6 +742,49 @@ def list_bookings(user):
   return jsonify(payload)
 
 
+@app.get("/api/rooms")
+@login_required
+def list_rooms(user):
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  seed_room_inventory(conn, hotel_id)
+  rooms = conn.execute(
+    """
+    SELECT room_no, status, updated_at
+    FROM room_inventory
+    WHERE hotel_id = ?
+    ORDER BY CAST(room_no AS INTEGER)
+    """,
+    (hotel_id,)
+  ).fetchall()
+  conn.commit()
+  conn.close()
+  return jsonify([dict(row) for row in rooms])
+
+
+@app.post("/api/rooms/<room_no>/status")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def update_room_status(user, room_no):
+  payload = request.get_json(silent=True) or {}
+  status = (payload.get("status") or "").strip()
+  if room_no not in ROOM_NUMBERS:
+    return jsonify({"error": "Unknown room number"}), 404
+  if status not in ROOM_STATUS_VALUES:
+    return jsonify({"error": "Invalid room status"}), 400
+
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  set_room_status(conn, hotel_id, room_no, status)
+  conn.commit()
+  room = conn.execute(
+    "SELECT room_no, status, updated_at FROM room_inventory WHERE hotel_id = ? AND room_no = ?",
+    (hotel_id, room_no)
+  ).fetchone()
+  conn.close()
+  return jsonify(dict(room))
+
+
 @app.post("/api/bookings")
 @login_required
 @roles_required({"admin", "frontdesk", "manager"})
@@ -774,7 +885,7 @@ def checkin_booking(user, booking_id):
   conn = get_db()
   booking = conn.execute(
     """
-    SELECT id, hotel_id, status, check_in_date, check_out_date
+    SELECT id, hotel_id, room_no, status, check_in_date, check_out_date
            , checked_in_at, checked_out_at
     FROM bookings WHERE id = ?
     """,
@@ -803,6 +914,7 @@ def checkin_booking(user, booking_id):
     "UPDATE bookings SET status = 'Checked-in', checked_in_at = ?, checked_out_at = NULL WHERE id = ?",
     (datetime.now(APP_TIMEZONE).isoformat(), booking_id)
   )
+  set_room_status(conn, booking["hotel_id"], booking["room_no"], "Occupied Clean")
   conn.commit()
   conn.close()
   return jsonify({"ok": True})
@@ -815,7 +927,7 @@ def checkout_booking(user, booking_id):
   conn = get_db()
   booking = conn.execute(
     """
-    SELECT id, hotel_id, status, checked_in_at, checked_out_at, nightly_rate, check_in_date, check_out_date
+    SELECT id, hotel_id, room_no, status, checked_in_at, checked_out_at, nightly_rate, check_in_date, check_out_date
     FROM bookings WHERE id = ?
     """,
     (booking_id,)
@@ -842,6 +954,7 @@ def checkout_booking(user, booking_id):
     "UPDATE bookings SET status = 'Checked-out', checked_out_at = ? WHERE id = ?",
     (datetime.now(APP_TIMEZONE).isoformat(), booking_id)
   )
+  set_room_status(conn, booking["hotel_id"], booking["room_no"], "Vacant Dirty")
   conn.commit()
   conn.close()
   return jsonify({"ok": True})
@@ -909,6 +1022,10 @@ def update_booking(user, booking_id):
   if room_conflict:
     conn.close()
     return jsonify({"error": f"Room {new_room_no} is already assigned to an active stay"}), 409
+
+  if booking["status"] == "Checked-in" and new_room_no != booking["room_no"]:
+    set_room_status(conn, booking["hotel_id"], booking["room_no"], "Vacant Clean")
+    set_room_status(conn, booking["hotel_id"], new_room_no, "Occupied Clean")
 
   conn.execute(
     """
@@ -1298,6 +1415,7 @@ def stats(user):
     """,
     (hotel_id, today, today)
   ).fetchone()["c"]
+  room_counts = room_status_counts(conn, hotel_id)
   conn.close()
   return jsonify(
     {
@@ -1307,7 +1425,8 @@ def stats(user):
       "totalRevenue": total_revenue,
       "arrivalsToday": arrivals_today,
       "stayoversToday": stayovers_today,
-      "departuresToday": departures_today
+      "departuresToday": departures_today,
+      **room_counts
     }
   )
 

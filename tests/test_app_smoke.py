@@ -139,6 +139,11 @@ class HotelAppSmokeTest(unittest.TestCase):
     response = self.client.post(f"/api/bookings/{booking['id']}/checkin")
     self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
 
+    response = self.client.get("/api/rooms")
+    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+    room_101 = next(room for room in response.get_json() if room["room_no"] == "101")
+    self.assertEqual(room_101["status"], "Occupied Clean")
+
     response = self.client.get("/api/stats")
     self.assertEqual(response.status_code, 200)
     stats = response.get_json()
@@ -174,6 +179,19 @@ class HotelAppSmokeTest(unittest.TestCase):
 
     response = self.client.post(f"/api/bookings/{booking['id']}/checkout")
     self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+
+    response = self.client.get("/api/rooms")
+    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+    room_101 = next(room for room in response.get_json() if room["room_no"] == "101")
+    self.assertEqual(room_101["status"], "Vacant Dirty")
+
+    response = self.client.post("/api/rooms/101/status", json={"status": "Vacant Clean"})
+    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+
+    response = self.client.get("/api/stats")
+    self.assertEqual(response.status_code, 200)
+    stats = response.get_json()
+    self.assertGreaterEqual(stats["availableRooms"], 1)
 
     response = self.client.get("/api/stats")
     self.assertEqual(response.status_code, 200)

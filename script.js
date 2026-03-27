@@ -30,6 +30,7 @@ const state = {
     defaults: {},
     overrides: []
   },
+  roomStatuses: [],
   hotels: [],
   bookingFilter: "all",
   activePage: "operations",
@@ -55,6 +56,7 @@ const extendBookingLabelInput = document.getElementById("extendBookingLabel");
 const extendCheckOutDateInput = document.getElementById("extendCheckOutDate");
 const bookingTableBody = document.getElementById("bookingTableBody");
 const bookingSummary = document.getElementById("bookingSummary");
+const bookingsPrintBtn = document.getElementById("bookingsPrintBtn");
 const clearFilterBtn = document.getElementById("clearFilterBtn");
 const welcomeText = document.getElementById("welcomeText");
 const heroHotelText = document.getElementById("heroHotelText");
@@ -119,6 +121,7 @@ const vacantCleanCount = document.getElementById("vacantCleanCount");
 const vacantDirtyCount = document.getElementById("vacantDirtyCount");
 const occupiedCleanCount = document.getElementById("occupiedCleanCount");
 const occupiedDirtyCount = document.getElementById("occupiedDirtyCount");
+const dirtyRoomsList = document.getElementById("dirtyRoomsList");
 const newReservationBtn = document.getElementById("newReservationBtn");
 const walkInBtn = document.getElementById("walkInBtn");
 const checkInSelectedBtn = document.getElementById("checkInSelectedBtn");
@@ -180,7 +183,6 @@ const postExtensionPaymentBtn = document.getElementById("postExtensionPaymentBtn
 const extendPaymentMethodInput = document.getElementById("extendPaymentMethod");
 const extendCheckOutDateDisplay = document.getElementById("extendCheckOutDateDisplay");
 
-const HOTEL_TOTAL_ROOMS = 100;
 const APP_TIMEZONE = "America/Chicago";
 const ROOM_TYPES = ["King Size", "Two Beds", "Handicapped 1", "Handicapped 2"];
 const ROOM_NUMBERS = Array.from({ length: 32 }, (_, index) => String(100 + index));
@@ -710,32 +712,37 @@ function updateHotelBranding() {
 }
 
 function renderOperationsWidgets() {
-  const today = getTodayIso();
-  const arriving = state.bookings.filter((b) => b.check_in_date === today && b.status === "Reserved").length;
-  const departing = state.bookings.filter(
-    (b) => b.status === "Checked-in" && b.check_out_date === today && !b.checked_out_at
-  ).length;
-  const stayovers = state.bookings.filter(
-    (b) => b.status === "Checked-in" && b.check_in_date <= today && b.check_out_date > today && !b.checked_out_at
-  ).length;
-  const occupiedClean = state.bookings.filter((b) => b.status === "Checked-in").length;
-  const occupiedDirty = state.bookings.filter((b) => String(b.checked_out_at || "").slice(0, 10) === today).length;
-  const vacantDirty = 0;
-  const vacantClean = Math.max(HOTEL_TOTAL_ROOMS - occupiedClean - occupiedDirty - vacantDirty, 0);
-  const availableRooms = vacantClean + vacantDirty;
-
-  arrivingCount.textContent = String(arriving);
-  departingCount.textContent = String(departing);
-  stayoversCount.textContent = String(stayovers);
-  vacantCleanCount.textContent = String(vacantClean);
-  vacantDirtyCount.textContent = String(vacantDirty);
-  occupiedCleanCount.textContent = String(occupiedClean);
-  occupiedDirtyCount.textContent = String(occupiedDirty);
+  arrivingCount.textContent = String(state.stats.arrivalsToday || 0);
+  departingCount.textContent = String(state.stats.departuresToday || 0);
+  stayoversCount.textContent = String(state.stats.stayoversToday || 0);
+  vacantCleanCount.textContent = String(state.stats.vacantClean || 0);
+  vacantDirtyCount.textContent = String(state.stats.vacantDirty || 0);
+  occupiedCleanCount.textContent = String(state.stats.occupiedClean || 0);
+  occupiedDirtyCount.textContent = String(state.stats.occupiedDirty || 0);
   if (availableRoomsCount) {
-    availableRoomsCount.textContent = String(availableRooms);
+    availableRoomsCount.textContent = String(state.stats.availableRooms || 0);
   }
+  renderDirtyRooms();
   renderTodayRates();
   renderRevenueCards();
+}
+
+function renderDirtyRooms() {
+  if (!dirtyRoomsList) return;
+  const dirtyRooms = state.roomStatuses.filter((room) => room.status === "Vacant Dirty" || room.status === "Occupied Dirty");
+  if (!dirtyRooms.length) {
+    dirtyRoomsList.innerHTML = '<p class="muted">No dirty rooms right now.</p>';
+    return;
+  }
+  dirtyRoomsList.innerHTML = dirtyRooms.map((room) => `
+    <div class="dirty-room-row">
+      <div class="dirty-room-meta">
+        <strong>Room ${room.room_no}</strong>
+        <span>${room.status}</span>
+      </div>
+      <button type="button" class="btn btn-secondary btn-small mark-clean-btn" data-room-no="${room.room_no}" data-next-status="${room.status === "Occupied Dirty" ? "Occupied Clean" : "Vacant Clean"}">Mark Clean</button>
+    </div>
+  `).join("");
 }
 
 function getFilteredBookings() {
@@ -874,6 +881,7 @@ function printCurrentReservationList() {
 
 function renderBookings() {
   const filteredBookings = getFilteredBookings();
+  bookingsPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers"].includes(state.bookingFilter));
   if (!filteredBookings.length) {
     bookingTableBody.innerHTML = '<tr><td colspan="10" class="empty">No bookings found.</td></tr>';
     bookingSummary.textContent = "No bookings found.";
@@ -1400,6 +1408,7 @@ async function fetchAllData() {
   state.bookings = bookings;
   state.payments = payments;
   state.stats = stats;
+  state.roomStatuses = await api("/api/rooms");
   await loadRoomRates(getCurrentMonthValue());
   if (["admin", "manager"].includes(state.currentUser.role)) {
     const monthValue = monthInput?.value || getCurrentMonthValue();
@@ -1984,6 +1993,7 @@ rateCalendarModal?.addEventListener("click", (event) => {
 });
 printMonthlyReportBtn?.addEventListener("click", printMonthlyReport);
 drilldownPrintBtn?.addEventListener("click", printCurrentReservationList);
+bookingsPrintBtn?.addEventListener("click", printCurrentReservationList);
 clearFilterBtn?.addEventListener("click", async () => {
   state.bookingFilter = "all";
   await fetchAllData();
@@ -2062,6 +2072,21 @@ bookingTableBody?.addEventListener("click", async (event) => {
 
   if (printBtn) {
     printGuestDocument(Number(printBtn.dataset.id));
+  }
+});
+
+dirtyRoomsList?.addEventListener("click", async (event) => {
+  const button = event.target.closest(".mark-clean-btn");
+  if (!button) return;
+  try {
+    await api(`/api/rooms/${button.dataset.roomNo}/status`, {
+      method: "POST",
+      body: { status: button.dataset.nextStatus }
+    });
+    await fetchAllData();
+    showFlash(`Room ${button.dataset.roomNo} marked clean.`, "success");
+  } catch (error) {
+    showFlash(error.message, "error");
   }
 });
 

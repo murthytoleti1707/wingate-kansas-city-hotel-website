@@ -91,3 +91,13 @@ CREATE TABLE IF NOT EXISTS booking_tax_selections (
   FOREIGN KEY (booking_id) REFERENCES bookings(id),
   FOREIGN KEY (tax_id) REFERENCES hotel_taxes(id)
 );
+
+CREATE TABLE IF NOT EXISTS room_inventory (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  hotel_id INTEGER NOT NULL,
+  room_no TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('Vacant Clean', 'Vacant Dirty', 'Occupied Clean', 'Occupied Dirty', 'Out of Order')),
+  updated_at TEXT NOT NULL,
+  UNIQUE(hotel_id, room_no),
+  FOREIGN KEY (hotel_id) REFERENCES hotels(id)
+);

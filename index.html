@@ -126,6 +126,10 @@
                 <div><span>Occupied Clean</span><strong id="occupiedCleanCount">0</strong></div>
                 <div><span>Occupied Dirty</span><strong id="occupiedDirtyCount">0</strong></div>
               </div>
+              <div id="housekeepingPanel" class="housekeeping-panel">
+                <h4>Dirty Rooms</h4>
+                <div id="dirtyRoomsList" class="dirty-rooms-list"></div>
+              </div>
             </section>
           </div>
 
@@ -323,6 +327,7 @@
             <p class="panel-hint">Complete reservation list with rate, balance, payment and status details.</p>
             <div class="table-tools">
               <p id="bookingSummary" class="muted">Showing all bookings.</p>
+              <button id="bookingsPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print List</button>
               <button id="clearFilterBtn" type="button" class="btn btn-secondary btn-small hidden">Clear Filter</button>
             </div>
             <div class="table-wrap">
