@@ -113,6 +113,15 @@ class HotelAppSmokeTest(unittest.TestCase):
     self.assertGreater(booking["tax_total"], 0)
     self.assertGreater(booking["reservation_total"], booking["room_total"])
 
+    response = self.client.post(f"/api/bookings/{booking['id']}/charges", json={
+      "description": "Pet fee",
+      "amount": 25
+    })
+    self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+    charged_booking = response.get_json()["booking"]
+    self.assertEqual(charged_booking["charge_total"], 25)
+    self.assertTrue(any(charge["description"] == "Pet fee" for charge in charged_booking["charges"]))
+
     response = self.client.post(f"/api/bookings/{booking['id']}/update", json={
       "checkInDate": check_in,
       "checkOutDate": check_out,
@@ -245,6 +254,33 @@ class HotelAppSmokeTest(unittest.TestCase):
     self.assertEqual(response.status_code, 200)
     bookings = response.get_json()
     self.assertTrue(all(booking["hotel_id"] == hotel2["id"] for booking in bookings))
+
+    response = self.client.post("/api/bookings", json={
+      "guestName": "Cancel Guest",
+      "guestPhone": "5557778888",
+      "roomType": "King Size",
+      "roomNo": "102",
+      "occupantCount": 1,
+      "nightlyRate": 110,
+      "checkInDate": check_in,
+      "checkOutDate": check_out
+    })
+    self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+    cancel_booking = response.get_json()
+
+    response = self.client.post(f"/api/bookings/{cancel_booking['id']}/cancel")
+    self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+    self.assertEqual(response.get_json()["status"], "Canceled")
+
+    response = self.client.get("/api/bookings")
+    self.assertEqual(response.status_code, 200)
+    active_ids = {booking["id"] for booking in response.get_json()}
+    self.assertNotIn(cancel_booking["id"], active_ids)
+
+    response = self.client.get("/api/bookings/cancellations")
+    self.assertEqual(response.status_code, 200)
+    canceled_ids = {booking["id"] for booking in response.get_json()}
+    self.assertIn(cancel_booking["id"], canceled_ids)
 
 
 if __name__ == "__main__":

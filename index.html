@@ -490,6 +490,7 @@
               </div>
               <div class="actions">
                 <span id="reservationStatusBadge" class="status-badge status-reserved">Reserved</span>
+                <button id="reservationTopCancelBtn" type="button" class="btn btn-secondary btn-small hidden">Cancel Reservation</button>
                 <button id="reservationTopCheckInBtn" type="button" class="btn btn-primary btn-small hidden">Check In</button>
                 <button id="reservationTopCheckOutBtn" type="button" class="btn btn-secondary btn-small hidden">Check Out</button>
                 <button id="reservationTopPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print</button>
@@ -611,11 +612,23 @@
                   <div class="detail-head">
                     <h4>Folio Summary</h4>
                     <div class="actions">
+                      <button id="folioPostChargeBtn" type="button" class="btn btn-secondary btn-small">Post Charge</button>
                       <button id="folioCollectPaymentBtn" type="button" class="btn btn-primary btn-small">Collect Payment</button>
                       <button id="folioToggleBtn" type="button" class="btn btn-secondary btn-small">Guest Folio</button>
                     </div>
                   </div>
                   <div id="folioSummaryBox" class="info-grid"></div>
+                  <form id="folioChargeForm" class="form-grid hidden">
+                    <label>
+                      Charge Description
+                      <input id="folioChargeDescription" type="text" placeholder="Pet fee" required />
+                    </label>
+                    <label>
+                      Charge Amount (USD)
+                      <input id="folioChargeAmount" type="number" min="0.01" step="0.01" required />
+                    </label>
+                    <button id="folioChargeSubmitBtn" type="submit" class="btn btn-secondary">Post Charge</button>
+                  </form>
                   <form id="folioPaymentForm" class="form-grid hidden">
                     <label>
                       Amount (USD)
@@ -656,6 +669,8 @@
                     </div>
                     <h4>Payments For This Reservation</h4>
                     <ul id="reservationPaymentList" class="list"></ul>
+                    <h4>Manual Charges</h4>
+                    <ul id="reservationChargeList" class="list"></ul>
                   </div>
                 </article>
               </div>

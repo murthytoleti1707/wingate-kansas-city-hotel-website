@@ -221,6 +221,51 @@ def migrate_db(conn):
     conn.execute("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT")
   if "checked_out_at" not in columns:
     conn.execute("ALTER TABLE bookings ADD COLUMN checked_out_at TEXT")
+  bookings_sql = conn.execute(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'bookings'"
+  ).fetchone()
+  if bookings_sql and "'Canceled'" not in (bookings_sql["sql"] or ""):
+    conn.execute("ALTER TABLE bookings RENAME TO bookings_old")
+    conn.execute(
+      """
+      CREATE TABLE bookings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        hotel_id INTEGER NOT NULL,
+        guest_name TEXT NOT NULL,
+        guest_phone TEXT NOT NULL,
+        guest_address TEXT,
+        document_id_type TEXT,
+        document_id_number TEXT,
+        market_source TEXT,
+        room_type TEXT NOT NULL,
+        room_no TEXT NOT NULL,
+        occupant_count INTEGER NOT NULL DEFAULT 1,
+        nightly_rate REAL NOT NULL DEFAULT 0,
+        check_in_date TEXT NOT NULL,
+        check_out_date TEXT NOT NULL,
+        checked_in_at TEXT,
+        checked_out_at TEXT,
+        status TEXT NOT NULL CHECK(status IN ('Reserved', 'Checked-in', 'Checked-out', 'Canceled')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (hotel_id) REFERENCES hotels(id)
+      )
+      """
+    )
+    conn.execute(
+      """
+      INSERT INTO bookings (
+        id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number,
+        market_source, room_type, room_no, occupant_count, nightly_rate,
+        check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+      )
+      SELECT
+        id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number,
+        market_source, room_type, room_no, occupant_count, nightly_rate,
+        check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+      FROM bookings_old
+      """
+    )
+    conn.execute("DROP TABLE bookings_old")
   conn.execute(
     """
     CREATE TABLE IF NOT EXISTS room_rates (
@@ -318,6 +363,17 @@ def migrate_db(conn):
     )
     """
   )
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS booking_charges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      booking_id INTEGER NOT NULL,
+      description TEXT NOT NULL,
+      amount REAL NOT NULL,
+      created_at TEXT NOT NULL
+    )
+    """
+  )
   ensure_default_taxes(conn, hotel_id)
   conn.execute(
     """
@@ -412,6 +468,28 @@ def booking_payment_total(conn, booking_id):
   )
 
 
+def booking_charge_rows(conn, booking_id):
+  rows = conn.execute(
+    """
+    SELECT id, booking_id, description, amount, created_at
+    FROM booking_charges
+    WHERE booking_id = ?
+    ORDER BY created_at DESC, id DESC
+    """,
+    (booking_id,)
+  ).fetchall()
+  return [
+    {
+      "id": row["id"],
+      "booking_id": row["booking_id"],
+      "description": row["description"],
+      "amount": float(row["amount"] or 0),
+      "created_at": row["created_at"]
+    }
+    for row in rows
+  ]
+
+
 def booking_taxes(conn, booking_id, hotel_id, room_total):
   rows = conn.execute(
     """
@@ -454,9 +532,11 @@ def build_booking_payload(conn, row):
   booking["nightly_rate"] = float(booking.get("nightly_rate") or 0)
   booking["night_count"] = nights_between(booking["check_in_date"], booking["check_out_date"])
   booking["room_total"] = round(booking["nightly_rate"] * booking["night_count"], 2)
+  booking["charges"] = booking_charge_rows(conn, booking["id"])
+  booking["charge_total"] = round(sum(charge["amount"] for charge in booking["charges"]), 2)
   booking["taxes"] = booking_taxes(conn, booking["id"], booking["hotel_id"], booking["room_total"])
   booking["tax_total"] = round(sum(tax["applied_amount"] for tax in booking["taxes"]), 2)
-  booking["reservation_total"] = round(booking["room_total"] + booking["tax_total"], 2)
+  booking["reservation_total"] = round(booking["room_total"] + booking["tax_total"] + booking["charge_total"], 2)
   booking["paid_total"] = round(booking_payment_total(conn, booking["id"]), 2)
   booking["estimated_balance"] = round(booking["reservation_total"] - booking["paid_total"], 2)
   return booking
@@ -732,7 +812,29 @@ def list_bookings(user):
            room_type, room_no, occupant_count, nightly_rate,
            check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
     FROM bookings
-    {where_clause}
+    {where_clause} AND status != 'Canceled'
+    ORDER BY id DESC
+    """,
+    params
+  ).fetchall()
+  payload = [build_booking_payload(conn, row) for row in bookings]
+  conn.close()
+  return jsonify(payload)
+
+
+@app.get("/api/bookings/cancellations")
+@login_required
+def list_cancellations(user):
+  conn = get_db()
+  where_clause, params = booking_where_clause(user)
+  bookings = conn.execute(
+    f"""
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number,
+           market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings
+    {where_clause} AND status = 'Canceled'
     ORDER BY id DESC
     """,
     params
@@ -826,7 +928,7 @@ def create_booking(user):
     SELECT id FROM bookings
     WHERE hotel_id = ?
       AND room_no = ?
-      AND status != 'Checked-out'
+      AND status NOT IN ('Checked-out', 'Canceled')
       AND NOT (check_out_date <= ? OR check_in_date >= ?)
     LIMIT 1
     """,
@@ -897,6 +999,9 @@ def checkin_booking(user, booking_id):
   if booking["status"] == "Checked-out":
     conn.close()
     return jsonify({"error": "Booking already checked-out"}), 409
+  if booking["status"] == "Canceled":
+    conn.close()
+    return jsonify({"error": "Canceled reservations cannot be checked in"}), 409
   if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
@@ -941,6 +1046,9 @@ def checkout_booking(user, booking_id):
   if booking["status"] == "Checked-out":
     conn.close()
     return jsonify({"error": "Booking already checked-out"}), 409
+  if booking["status"] == "Canceled":
+    conn.close()
+    return jsonify({"error": "Canceled reservations cannot be checked out"}), 409
   if booking["status"] != "Checked-in":
     conn.close()
     return jsonify({"error": "Only checked-in reservations can be checked out"}), 409
@@ -985,6 +1093,9 @@ def update_booking(user, booking_id):
   if booking["status"] == "Checked-out":
     conn.close()
     return jsonify({"error": "Checked-out reservations cannot be edited"}), 409
+  if booking["status"] == "Canceled":
+    conn.close()
+    return jsonify({"error": "Canceled reservations cannot be edited"}), 409
 
   new_check_in_date = (payload.get("checkInDate") or booking["check_in_date"]).strip()
   new_check_out_date = (payload.get("checkOutDate") or booking["check_out_date"]).strip()
@@ -1013,7 +1124,7 @@ def update_booking(user, booking_id):
     WHERE hotel_id = ?
       AND room_no = ?
       AND id != ?
-      AND status != 'Checked-out'
+      AND status NOT IN ('Checked-out', 'Canceled')
       AND NOT (check_out_date <= ? OR check_in_date >= ?)
     LIMIT 1
     """,
@@ -1075,6 +1186,9 @@ def extend_booking(user, booking_id):
   if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] == "Canceled":
+    conn.close()
+    return jsonify({"error": "Canceled reservations cannot be changed"}), 409
   if booking["status"] != "Checked-in":
     conn.close()
     return jsonify({"error": "Only in-house (checked-in) reservations can be edited"}), 409
@@ -1285,6 +1399,9 @@ def create_payment(user):
   if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] in {"Checked-out", "Canceled"}:
+    conn.close()
+    return jsonify({"error": f"{booking['status']} reservations cannot collect more payments"}), 409
 
   cursor = conn.execute(
     """
@@ -1305,6 +1422,108 @@ def create_payment(user):
   booking_payload = build_booking_payload(conn, booking)
   conn.close()
   return jsonify({"payment": dict(row), "booking": booking_payload}), 201
+
+
+@app.post("/api/bookings/<int:booking_id>/charges")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def create_charge(user, booking_id):
+  payload = request.get_json(silent=True) or {}
+  description = (payload.get("description") or "").strip()
+  amount = payload.get("amount")
+
+  if not description or amount is None:
+    return jsonify({"error": "Charge description and amount are required"}), 400
+  try:
+    amount = float(amount)
+  except (TypeError, ValueError):
+    return jsonify({"error": "Charge amount must be a number"}), 400
+  if amount <= 0:
+    return jsonify({"error": "Charge amount must be greater than 0"}), 400
+
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] in {"Checked-out", "Canceled"}:
+    conn.close()
+    return jsonify({"error": f"{booking['status']} reservations cannot add charges"}), 409
+
+  cursor = conn.execute(
+    """
+    INSERT INTO booking_charges (booking_id, description, amount, created_at)
+    VALUES (?, ?, ?, ?)
+    """,
+    (booking_id, description, amount, utc_now_iso())
+  )
+  conn.commit()
+  charge_row = conn.execute(
+    """
+    SELECT id, booking_id, description, amount, created_at
+    FROM booking_charges WHERE id = ?
+    """,
+    (cursor.lastrowid,)
+  ).fetchone()
+  booking_payload = build_booking_payload(conn, booking)
+  conn.close()
+  return jsonify({"charge": dict(charge_row), "booking": booking_payload}), 201
+
+
+@app.post("/api/bookings/<int:booking_id>/cancel")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def cancel_booking(user, booking_id):
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, room_no, status
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] == "Checked-out":
+    conn.close()
+    return jsonify({"error": "Checked-out reservations cannot be canceled"}), 409
+  if booking["status"] == "Checked-in":
+    conn.close()
+    return jsonify({"error": "Checked-in reservations must be checked out before cancellation"}), 409
+  if booking["status"] == "Canceled":
+    conn.close()
+    return jsonify({"error": "Reservation already canceled"}), 409
+
+  conn.execute("UPDATE bookings SET status = 'Canceled' WHERE id = ?", (booking_id,))
+  set_room_status(conn, booking["hotel_id"], booking["room_no"], "Vacant Clean")
+  conn.commit()
+  row = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  payload = build_booking_payload(conn, row)
+  conn.close()
+  return jsonify(payload)
 
 
 @app.post("/api/bookings/<int:booking_id>/taxes")
@@ -1381,7 +1600,10 @@ def stats(user):
   conn = get_db()
   today = today_iso()
   hotel_id = active_hotel_id_for_user(user)
-  total_bookings = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ?", (hotel_id,)).fetchone()["c"]
+  total_bookings = conn.execute(
+    "SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND status != 'Canceled'",
+    (hotel_id,)
+  ).fetchone()["c"]
   active_stays = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND status = 'Checked-in'", (hotel_id,)).fetchone()["c"]
   checked_out = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND status = 'Checked-out'", (hotel_id,)).fetchone()["c"]
   total_revenue = conn.execute(

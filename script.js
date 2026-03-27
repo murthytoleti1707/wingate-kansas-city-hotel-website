@@ -31,6 +31,7 @@ const state = {
     overrides: []
   },
   roomStatuses: [],
+  canceledBookings: [],
   hotels: [],
   bookingFilter: "all",
   activePage: "operations",
@@ -130,6 +131,7 @@ const paymentMethodHint = document.getElementById("paymentMethodHint");
 const reservationDetailPanel = document.getElementById("reservationDetailPanel");
 const reservationDetailHeader = document.getElementById("reservationDetailHeader");
 const reservationStatusBadge = document.getElementById("reservationStatusBadge");
+const reservationTopCancelBtn = document.getElementById("reservationTopCancelBtn");
 const reservationTopCheckInBtn = document.getElementById("reservationTopCheckInBtn");
 const reservationTopCheckOutBtn = document.getElementById("reservationTopCheckOutBtn");
 const reservationTopPrintBtn = document.getElementById("reservationTopPrintBtn");
@@ -163,12 +165,17 @@ const roomNumberOptions = document.getElementById("roomNumberOptions");
 const folioSummaryBox = document.getElementById("folioSummaryBox");
 const folioDetailsPanel = document.getElementById("folioDetailsPanel");
 const folioToggleBtn = document.getElementById("folioToggleBtn");
+const folioPostChargeBtn = document.getElementById("folioPostChargeBtn");
 const folioCollectPaymentBtn = document.getElementById("folioCollectPaymentBtn");
+const folioChargeForm = document.getElementById("folioChargeForm");
+const folioChargeDescription = document.getElementById("folioChargeDescription");
+const folioChargeAmount = document.getElementById("folioChargeAmount");
 const folioPaymentForm = document.getElementById("folioPaymentForm");
 const folioPaymentAmount = document.getElementById("folioPaymentAmount");
 const folioPaymentMethod = document.getElementById("folioPaymentMethod");
 const folioPaymentAddon = document.getElementById("folioPaymentAddon");
 const folioPaymentHint = document.getElementById("folioPaymentHint");
+const reservationChargeList = document.getElementById("reservationChargeList");
 const stayEditBtn = document.getElementById("stayEditBtn");
 const roomEditBtn = document.getElementById("roomEditBtn");
 const roomAssignBtn = document.getElementById("roomAssignBtn");
@@ -280,7 +287,7 @@ function buildStayDates(checkIn, checkOut) {
 }
 
 function getBookingById(bookingId) {
-  return state.bookings.find((booking) => booking.id === Number(bookingId));
+  return [...state.bookings, ...state.canceledBookings].find((booking) => booking.id === Number(bookingId));
 }
 
 function getPaymentsForBooking(bookingId) {
@@ -301,6 +308,9 @@ function getBookingPaymentSummary(bookingId) {
 
 function getReservationStage(booking) {
   const today = getTodayIso();
+  if (booking.status === "Canceled") {
+    return { label: "Canceled", className: "status-out", canCheckIn: false, canCheckOut: false };
+  }
   if (booking.status === "Checked-out") {
     return { label: "Checked-out", className: "status-out", canCheckIn: false, canCheckOut: false };
   }
@@ -762,6 +772,8 @@ function getFilteredBookings() {
       return state.bookings.filter(
         (b) => b.status === "Checked-in" && b.check_out_date === today && !b.checked_out_at
       );
+    case "cancellations":
+      return state.canceledBookings;
     default:
       return state.bookings;
   }
@@ -780,7 +792,8 @@ function renderDrilldown() {
     "checked-out": ["Checked-out Rooms", "Completed departures."],
     arrivals: ["Arrivals Today", "Reservations scheduled to arrive today."],
     stayovers: ["Stayovers Today", "Guests who are currently in-house and not due to check out today."],
-    departures: ["Departures Today", "Guests who are due to check out today."]
+    departures: ["Departures Today", "Guests who are due to check out today."],
+    cancellations: ["Canceled Reservations", "Reservations that were canceled and removed from active bookings."]
   };
   const [title, hint] = labels[state.bookingFilter] || ["Detail View", "Bookings matching the selected tile."];
   drilldownPanel.classList.remove("hidden");
@@ -884,7 +897,7 @@ function renderBookings() {
   bookingsPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers"].includes(state.bookingFilter));
   if (!filteredBookings.length) {
     bookingTableBody.innerHTML = '<tr><td colspan="10" class="empty">No bookings found.</td></tr>';
-    bookingSummary.textContent = "No bookings found.";
+    bookingSummary.textContent = state.bookingFilter === "cancellations" ? "No canceled reservations found." : "No bookings found.";
     clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
     return;
   }
@@ -894,7 +907,9 @@ function renderBookings() {
       ? "status-in"
       : booking.status === "Checked-out"
         ? "status-out"
-        : "status-reserved";
+        : booking.status === "Canceled"
+          ? "status-out"
+          : "status-reserved";
     const paymentSummary = getBookingPaymentSummary(booking.id);
     const actions = [];
     actions.push(`<button class="btn btn-small btn-secondary open-btn" data-id="${booking.id}">Open</button>`);
@@ -905,7 +920,7 @@ function renderBookings() {
       actions.push(`<button class="btn btn-small checkout-btn" data-id="${booking.id}">Check Out</button>`);
       actions.push(`<button class="btn btn-small btn-secondary editstay-btn" data-id="${booking.id}">Edit Stay</button>`);
     }
-    if (booking.status === "Checked-in" || booking.status === "Checked-out") {
+    if (booking.status === "Checked-in" || booking.status === "Checked-out" || booking.status === "Canceled") {
       actions.push(`<button class="btn btn-small btn-secondary print-btn" data-id="${booking.id}">Print</button>`);
     }
 
@@ -931,7 +946,9 @@ function renderBookings() {
     `;
   }).join("");
 
-  bookingSummary.textContent = `Showing ${filteredBookings.length} booking(s).`;
+  bookingSummary.textContent = state.bookingFilter === "cancellations"
+    ? `Showing ${filteredBookings.length} canceled reservation(s).`
+    : `Showing ${filteredBookings.length} booking(s).`;
   clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
 }
 
@@ -985,11 +1002,13 @@ function renderReservationDetail() {
     reservationStatusBadge.textContent = reservationStage.label;
     reservationStatusBadge.className = `status-badge ${reservationStage.className}`;
   }
+  reservationTopCancelBtn?.classList.toggle("hidden", booking.status !== "Reserved");
   reservationTopCheckInBtn?.classList.toggle("hidden", !reservationStage.canCheckIn);
   reservationTopCheckOutBtn?.classList.toggle("hidden", !reservationStage.canCheckOut);
   reservationTopPrintBtn?.classList.remove("hidden");
   reservationReceiptSummary.innerHTML = `
     <div class="info-card"><strong>Room Total</strong><span>${toCurrency(booking.room_total)}</span></div>
+    <div class="info-card"><strong>Manual Charges</strong><span>${toCurrency(booking.charge_total || 0)}</span></div>
     <div class="info-card"><strong>Taxes</strong><span>${toCurrency(booking.tax_total)}</span></div>
     <div class="info-card"><strong>Reservation Total</strong><span>${toCurrency(booking.reservation_total)}</span></div>
     <div class="info-card"><strong>Estimated Remaining Balance</strong><span>${toCurrency(booking.estimated_balance)}</span></div>
@@ -1043,6 +1062,7 @@ function renderReservationDetail() {
       reservationActionSummary.innerHTML = `
         <p><strong>Arrival Date:</strong> ${formatDate(booking.check_in_date)}</p>
         <p><strong>Room Total:</strong> ${toCurrency(booking.room_total)}</p>
+        <p><strong>Manual Charges:</strong> ${toCurrency(booking.charge_total || 0)}</p>
         <p><strong>Taxes:</strong> ${toCurrency(booking.tax_total)}</p>
         <p><strong>Reservation Total:</strong> ${toCurrency(booking.reservation_total)}</p>
         <p><strong>Current Balance:</strong> ${toCurrency(booking.estimated_balance)}</p>
@@ -1074,6 +1094,7 @@ function renderReservationDetail() {
   if (folioSummaryBox) {
     folioSummaryBox.innerHTML = `
       <div class="info-card"><strong>Room Total</strong><span>${toCurrency(booking.room_total)}</span></div>
+      <div class="info-card"><strong>Manual Charges</strong><span>${toCurrency(booking.charge_total || 0)}</span></div>
       <div class="info-card"><strong>Taxes</strong><span>${toCurrency(booking.tax_total)}</span></div>
       <div class="info-card"><strong>Reservation Total</strong><span>${toCurrency(booking.reservation_total)}</span></div>
       <div class="info-card"><strong>Total Paid</strong><span>${toCurrency(paymentSummary.total)}</span></div>
@@ -1082,9 +1103,13 @@ function renderReservationDetail() {
     `;
   }
   if (folioCollectPaymentBtn && folioPaymentForm && folioPaymentAmount && folioPaymentMethod && folioPaymentAddon) {
-    const canPostPayment = booking.status !== "Checked-out";
+    const canPostPayment = !["Checked-out", "Canceled"].includes(booking.status);
+    folioPostChargeBtn?.classList.toggle("hidden", booking.status === "Checked-out" || booking.status === "Canceled");
     folioCollectPaymentBtn.classList.toggle("hidden", !canPostPayment);
+    folioChargeForm?.classList.add("hidden");
     folioPaymentForm.classList.add("hidden");
+    if (folioChargeDescription) folioChargeDescription.value = "";
+    if (folioChargeAmount) folioChargeAmount.value = "";
     folioPaymentAmount.value = Number(booking.estimated_balance || 0) > 0 ? String(Number(booking.estimated_balance || 0)) : "";
     folioPaymentMethod.value = "";
     folioPaymentAddon.value = "None";
@@ -1103,6 +1128,9 @@ function renderReservationDetail() {
   reservationPaymentList.innerHTML = payments.length
     ? payments.map((payment) => `<li><strong>${toCurrency(payment.amount)}</strong> | ${payment.method} | Add-on: ${payment.addon} | ${formatDateTime(payment.created_at)}</li>`).join("")
     : '<li class="empty">No payments recorded for this reservation.</li>';
+  reservationChargeList.innerHTML = booking.charges?.length
+    ? booking.charges.map((charge) => `<li><strong>${charge.description}</strong> | ${toCurrency(charge.amount)} | ${formatDateTime(charge.created_at)}</li>`).join("")
+    : '<li class="empty">No manual charges for this reservation.</li>';
 
   if (booking.status === "Checked-in") {
     extendCheckOutDateInput.value = booking.check_out_date;
@@ -1169,6 +1197,7 @@ function openReservationPage(bookingId) {
 function openFolioPaymentForBooking(booking) {
   if (!booking) return;
   openReservationPage(booking.id);
+  folioChargeForm?.classList.add("hidden");
   folioPaymentForm?.classList.remove("hidden");
   if (folioPaymentAmount) {
     folioPaymentAmount.value = Number(booking.estimated_balance || 0) > 0 ? String(Number(booking.estimated_balance || 0)) : "";
@@ -1251,6 +1280,16 @@ async function collectPaymentForBooking(bookingId, amount, method, addon) {
   });
 }
 
+async function postChargeForBooking(bookingId, description, amount) {
+  return api(`/api/bookings/${bookingId}/charges`, {
+    method: "POST",
+    body: {
+      description,
+      amount: Number(amount)
+    }
+  });
+}
+
 async function checkInBooking(bookingId) {
   return api(`/api/bookings/${bookingId}/checkin`, { method: "POST" });
 }
@@ -1287,6 +1326,15 @@ function printGuestDocument(bookingId) {
       </tr>
     `).join("")
     : '<tr><td colspan="4">No taxes configured</td></tr>';
+  const chargeRows = booking.charges?.length
+    ? booking.charges.map((charge) => `
+      <tr>
+        <td>${formatDateTime(charge.created_at)}</td>
+        <td>${charge.description}</td>
+        <td>${toCurrency(charge.amount)}</td>
+      </tr>
+    `).join("")
+    : '<tr><td colspan="3">No manual charges recorded</td></tr>';
 
   const content = `
     <!DOCTYPE html>
@@ -1338,7 +1386,13 @@ function printGuestDocument(bookingId) {
         <thead><tr><th>Tax</th><th>Rate</th><th>Status</th><th>Amount</th></tr></thead>
         <tbody>${taxRows}</tbody>
       </table>
+      <h2>Manual Charges</h2>
+      <table>
+        <thead><tr><th>Date/Time</th><th>Description</th><th>Amount</th></tr></thead>
+        <tbody>${chargeRows}</tbody>
+      </table>
       <div class="total">Room Total: ${toCurrency(booking.room_total)}</div>
+      <div class="total">Manual Charges: ${toCurrency(booking.charge_total || 0)}</div>
       <div class="total">Taxes: ${toCurrency(booking.tax_total)}</div>
       <div class="total">Reservation Total: ${toCurrency(booking.reservation_total)}</div>
       <div class="total">Total Paid: ${toCurrency(totalPaid)}</div>
@@ -1407,12 +1461,14 @@ async function fetchAllData() {
   if (state.currentUser.role === "admin") {
     await loadHotels();
   }
-  const [bookings, payments, stats] = await Promise.all([
+  const [bookings, canceledBookings, payments, stats] = await Promise.all([
     api("/api/bookings"),
+    api("/api/bookings/cancellations"),
     api("/api/payments"),
     api("/api/stats")
   ]);
   state.bookings = bookings;
+  state.canceledBookings = canceledBookings;
   state.payments = payments;
   state.stats = stats;
   state.roomStatuses = await api("/api/rooms");
@@ -1594,6 +1650,28 @@ folioPaymentForm?.addEventListener("submit", async (event) => {
   }
 });
 
+folioChargeForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await postChargeForBooking(
+      booking.id,
+      folioChargeDescription.value.trim(),
+      folioChargeAmount.value
+    );
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Manual charge posted to folio successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
 reservationCheckInBtn?.addEventListener("click", async () => {
   clearFlash();
   const booking = getBookingById(state.selectedReservationId);
@@ -1629,6 +1707,24 @@ reservationTopCheckInBtn?.addEventListener("click", async () => {
     await fetchAllData();
     openReservationPage(booking.id);
     showFlash("Guest checked in successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+reservationTopCancelBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await api(`/api/bookings/${booking.id}/cancel`, { method: "POST" });
+    await fetchAllData();
+    state.bookingFilter = "cancellations";
+    setActivePage("bookings");
+    showFlash("Reservation canceled successfully.", "success");
   } catch (error) {
     showFlash(error.message, "error");
   }
@@ -1889,6 +1985,22 @@ folioCollectPaymentBtn?.addEventListener("click", () => {
   folioPaymentForm?.classList.toggle("hidden");
   if (!folioPaymentForm?.classList.contains("hidden")) {
     folioPaymentAmount?.focus();
+  }
+});
+folioPostChargeBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  if (booking.status === "Checked-out" || booking.status === "Canceled") {
+    showFlash(`${booking.status} reservations cannot add charges.`, "error");
+    return;
+  }
+  folioPaymentForm?.classList.add("hidden");
+  folioChargeForm?.classList.toggle("hidden");
+  if (!folioChargeForm?.classList.contains("hidden")) {
+    folioChargeDescription?.focus();
   }
 });
 reservationTaxesList?.addEventListener("change", async (event) => {

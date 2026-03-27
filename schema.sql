@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   check_out_date TEXT NOT NULL,
   checked_in_at TEXT,
   checked_out_at TEXT,
-  status TEXT NOT NULL CHECK(status IN ('Reserved', 'Checked-in', 'Checked-out')),
+  status TEXT NOT NULL CHECK(status IN ('Reserved', 'Checked-in', 'Checked-out', 'Canceled')),
   created_at TEXT NOT NULL,
   FOREIGN KEY (hotel_id) REFERENCES hotels(id)
 );
@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS booking_tax_selections (
   UNIQUE(booking_id, tax_id),
   FOREIGN KEY (booking_id) REFERENCES bookings(id),
   FOREIGN KEY (tax_id) REFERENCES hotel_taxes(id)
+);
+
+CREATE TABLE IF NOT EXISTS booking_charges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  amount REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (booking_id) REFERENCES bookings(id)
 );
 
 CREATE TABLE IF NOT EXISTS room_inventory (
