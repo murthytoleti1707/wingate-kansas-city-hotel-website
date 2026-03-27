@@ -111,6 +111,7 @@ const drilldownPanel = document.getElementById("drilldownPanel");
 const drilldownTitle = document.getElementById("drilldownTitle");
 const drilldownHint = document.getElementById("drilldownHint");
 const drilldownTableBody = document.getElementById("drilldownTableBody");
+const drilldownPrintBtn = document.getElementById("drilldownPrintBtn");
 const arrivingCount = document.getElementById("arrivingCount");
 const departingCount = document.getElementById("departingCount");
 const stayoversCount = document.getElementById("stayoversCount");
@@ -763,6 +764,7 @@ function renderDrilldown() {
   if (!drilldownPanel || !drilldownTableBody) return;
   if (state.bookingFilter === "all") {
     drilldownPanel.classList.add("hidden");
+    drilldownPrintBtn?.classList.add("hidden");
     return;
   }
   const rows = getFilteredBookings();
@@ -777,6 +779,7 @@ function renderDrilldown() {
   drilldownPanel.classList.remove("hidden");
   drilldownTitle.textContent = title;
   drilldownHint.textContent = hint;
+  drilldownPrintBtn?.classList.toggle("hidden", !["arrivals", "departures", "stayovers"].includes(state.bookingFilter));
 
   if (!rows.length) {
     drilldownTableBody.innerHTML = '<tr><td colspan="6" class="empty">No records found.</td></tr>';
@@ -792,6 +795,81 @@ function renderDrilldown() {
       <td>${b.status}</td>
     </tr>
   `).join("");
+}
+
+function printCurrentReservationList() {
+  if (!["arrivals", "departures", "stayovers"].includes(state.bookingFilter)) {
+    showFlash("Open Arriving, Departing, or Stayovers first.", "error");
+    return;
+  }
+
+  const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
+  const rows = getFilteredBookings();
+  const titles = {
+    arrivals: "Arriving List",
+    departures: "Departing List",
+    stayovers: "Stayovers List"
+  };
+  const title = titles[state.bookingFilter] || "Reservation List";
+  const tableRows = rows.length
+    ? rows.map((booking) => `
+      <tr>
+        <td>#${booking.id}</td>
+        <td>${booking.guest_name}</td>
+        <td>${booking.room_type} (${booking.room_no})</td>
+        <td>${formatDate(booking.check_in_date)}</td>
+        <td>${formatDate(booking.check_out_date)}</td>
+        <td>${booking.status}</td>
+      </tr>
+    `).join("")
+    : '<tr><td colspan="6">No reservations found.</td></tr>';
+
+  const content = `
+    <!DOCTYPE html>
+    <html lang="en-US">
+    <head>
+      <meta charset="UTF-8" />
+      <title>${hotelName} - ${title}</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 24px; color: #111827; }
+        h1, h2 { margin: 0 0 8px; }
+        p { margin: 4px 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+        th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; font-size: 13px; }
+        th { background: #f3f4f6; }
+      </style>
+    </head>
+    <body>
+      <h1>${hotelName}</h1>
+      <h2>${title}</h2>
+      <p><strong>Printed On:</strong> ${formatDateTime(new Date().toISOString())}</p>
+      <p><strong>Total Reservations:</strong> ${rows.length}</p>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Guest</th>
+            <th>Room</th>
+            <th>Check-in</th>
+            <th>Check-out</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+      <script>window.onload = function(){ window.print(); };</script>
+    </body>
+    </html>
+  `;
+
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    showFlash("Please allow pop-ups to print lists.", "error");
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(content);
+  printWindow.document.close();
 }
 
 function renderBookings() {
@@ -1905,6 +1983,7 @@ rateCalendarModal?.addEventListener("click", (event) => {
   }
 });
 printMonthlyReportBtn?.addEventListener("click", printMonthlyReport);
+drilldownPrintBtn?.addEventListener("click", printCurrentReservationList);
 clearFilterBtn?.addEventListener("click", async () => {
   state.bookingFilter = "all";
   await fetchAllData();

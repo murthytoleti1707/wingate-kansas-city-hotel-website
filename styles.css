@@ -448,9 +448,7 @@ select:focus {
   border-radius: 10px;
   padding: 0.5rem 0.6rem;
   background: var(--surface-alt);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
   gap: 0.25rem;
   cursor: pointer;
 }
@@ -462,10 +460,6 @@ select:focus {
 
 .ops-metrics strong {
   font-size: 1.2rem;
-}
-
-.reservation-print-btn {
-  margin-top: auto;
 }
 
 .modal {
