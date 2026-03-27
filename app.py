@@ -1,7 +1,6 @@
 import os
 import sqlite3
-import csv
-from datetime import datetime, timedelta
+from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -9,19 +8,11 @@ from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-try:
-  from openpyxl import Workbook
-except ImportError:
-  Workbook = None
-
-
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("HOTEL_DB_PATH", str(BASE_DIR / "hotel.db")))
-ARCHIVE_DIR = Path(os.getenv("HOTEL_ARCHIVE_DIR", str(BASE_DIR / "archives")))
-ARCHIVE_RETENTION_DAYS = 30
-ARCHIVE_CHECK_INTERVAL_SECONDS = 3600
-LAST_ARCHIVE_CHECK_AT = None
-APP_TIMEZONE = ZoneInfo(os.getenv("APP_TIMEZONE", "America/New_York"))
+APP_TIMEZONE = ZoneInfo(os.getenv("APP_TIMEZONE", "America/Chicago"))
+DEFAULT_HOTEL_NAME = "Wingate Kansas City"
+DEFAULT_HOTEL_CODE = "wingate-kansas-city"
 
 
 def load_env_file():
@@ -56,35 +47,224 @@ def get_db():
   return conn
 
 
-def create_default_user(conn, role, username, password):
+def utc_now_iso():
+  return datetime.now(UTC).isoformat()
+
+
+def ensure_default_hotel(conn):
+  hotel = conn.execute(
+    "SELECT id, name, code FROM hotels WHERE code = ? LIMIT 1",
+    (DEFAULT_HOTEL_CODE,)
+  ).fetchone()
+  if hotel:
+    return hotel["id"]
+  cursor = conn.execute(
+    """
+    INSERT INTO hotels (name, code, created_at)
+    VALUES (?, ?, ?)
+    """,
+    (DEFAULT_HOTEL_NAME, DEFAULT_HOTEL_CODE, utc_now_iso())
+  )
+  return cursor.lastrowid
+
+
+def create_default_user(conn, role, username, password, hotel_id=None):
   hashed_password = generate_password_hash(password)
   conn.execute(
     """
-    INSERT INTO users (role, username, password_hash, created_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO users (role, username, password_hash, hotel_id, created_at)
+    VALUES (?, ?, ?, ?, ?)
     """,
-    (role, username, hashed_password, datetime.utcnow().isoformat())
+    (role, username, hashed_password, hotel_id, utc_now_iso())
   )
+
+
+def ensure_default_taxes(conn, hotel_id):
+  defaults = [
+    ("State Sales Tax", "1000", "Hotel", "percent", 8.73),
+    ("City Tax", "1001", "Hotel", "percent", 7.50),
+    ("Lodging Fee", "1004", "Hotel", "fixed", 3.00),
+    ("City Lodging Fee", "1005", "Hotel", "fixed", 0.49)
+  ]
+  for name, code, level, tax_type, amount in defaults:
+    conn.execute(
+      """
+      INSERT INTO hotel_taxes (hotel_id, name, code, level, tax_type, amount, active, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+      ON CONFLICT(hotel_id, code)
+      DO UPDATE SET
+        name = excluded.name,
+        level = excluded.level,
+        tax_type = excluded.tax_type,
+        amount = excluded.amount,
+        active = 1
+      """,
+      (hotel_id, name, code, level, tax_type, amount, utc_now_iso())
+    )
 
 
 def init_db():
   schema = (BASE_DIR / "schema.sql").read_text(encoding="utf-8")
   conn = get_db()
   conn.executescript(schema)
+  migrate_db(conn)
+  default_hotel_id = ensure_default_hotel(conn)
+  ensure_default_taxes(conn, default_hotel_id)
 
   defaults = [
-    ("admin", "admin", "admin"),
-    ("frontdesk", "frontdesk", "frontdesk"),
-    ("manager", "manager", "manager")
+    ("admin", "admin", "admin", default_hotel_id),
+    ("frontdesk", "frontdesk", "frontdesk", default_hotel_id),
+    ("manager", "manager", "manager", default_hotel_id)
   ]
 
-  for role, username, password in defaults:
+  for role, username, password, hotel_id in defaults:
     exists = conn.execute("SELECT id FROM users WHERE role = ? LIMIT 1", (role,)).fetchone()
     if not exists:
-      create_default_user(conn, role, username, password)
+      create_default_user(conn, role, username, password, hotel_id)
 
   conn.commit()
   conn.close()
+
+
+def migrate_db(conn):
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS hotels (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      code TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    )
+    """
+  )
+  hotel_id = ensure_default_hotel(conn)
+  ensure_default_taxes(conn, hotel_id)
+  user_columns = {
+    row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+  }
+  if "hotel_id" not in user_columns:
+    conn.execute("ALTER TABLE users ADD COLUMN hotel_id INTEGER")
+  conn.execute("UPDATE users SET hotel_id = ? WHERE hotel_id IS NULL", (hotel_id,))
+  columns = {
+    row["name"] for row in conn.execute("PRAGMA table_info(bookings)").fetchall()
+  }
+  if "hotel_id" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN hotel_id INTEGER NOT NULL DEFAULT 1")
+  conn.execute("UPDATE bookings SET hotel_id = ? WHERE hotel_id IS NULL OR hotel_id = 0", (hotel_id,))
+  if "occupant_count" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN occupant_count INTEGER NOT NULL DEFAULT 1")
+  if "nightly_rate" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN nightly_rate REAL NOT NULL DEFAULT 0")
+  if "guest_address" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN guest_address TEXT")
+  if "document_id_type" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN document_id_type TEXT")
+  if "document_id_number" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN document_id_number TEXT")
+  if "market_source" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN market_source TEXT")
+  if "checked_in_at" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT")
+  if "checked_out_at" not in columns:
+    conn.execute("ALTER TABLE bookings ADD COLUMN checked_out_at TEXT")
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS room_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hotel_id INTEGER NOT NULL DEFAULT 1,
+      rate_date TEXT NOT NULL,
+      room_type TEXT NOT NULL,
+      nightly_rate REAL NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(hotel_id, rate_date, room_type)
+    )
+    """
+  )
+  rate_columns = {
+    row["name"] for row in conn.execute("PRAGMA table_info(room_rates)").fetchall()
+  }
+  if "hotel_id" not in rate_columns:
+    conn.execute("ALTER TABLE room_rates ADD COLUMN hotel_id INTEGER NOT NULL DEFAULT 1")
+  conn.execute("UPDATE room_rates SET hotel_id = ? WHERE hotel_id IS NULL OR hotel_id = 0", (hotel_id,))
+  conn.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_room_rates_hotel_date_type ON room_rates (hotel_id, rate_date, room_type)"
+  )
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS default_room_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hotel_id INTEGER NOT NULL DEFAULT 1,
+      room_type TEXT NOT NULL,
+      nightly_rate REAL NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(hotel_id, room_type)
+    )
+    """
+  )
+  default_rates_sql = conn.execute(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'default_room_rates'"
+  ).fetchone()
+  if default_rates_sql and "room_type TEXT NOT NULL UNIQUE" in (default_rates_sql["sql"] or ""):
+    conn.execute("ALTER TABLE default_room_rates RENAME TO default_room_rates_old")
+    conn.execute(
+      """
+      CREATE TABLE default_room_rates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        hotel_id INTEGER NOT NULL DEFAULT 1,
+        room_type TEXT NOT NULL,
+        nightly_rate REAL NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(hotel_id, room_type)
+      )
+      """
+    )
+    conn.execute(
+      """
+      INSERT OR REPLACE INTO default_room_rates (id, hotel_id, room_type, nightly_rate, updated_at)
+      SELECT id, COALESCE(hotel_id, ?), room_type, nightly_rate, updated_at
+      FROM default_room_rates_old
+      """,
+      (hotel_id,)
+    )
+    conn.execute("DROP TABLE default_room_rates_old")
+  default_rate_columns = {
+    row["name"] for row in conn.execute("PRAGMA table_info(default_room_rates)").fetchall()
+  }
+  if "hotel_id" not in default_rate_columns:
+    conn.execute("ALTER TABLE default_room_rates ADD COLUMN hotel_id INTEGER NOT NULL DEFAULT 1")
+  conn.execute("UPDATE default_room_rates SET hotel_id = ? WHERE hotel_id IS NULL OR hotel_id = 0", (hotel_id,))
+  conn.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_default_room_rates_hotel_type ON default_room_rates (hotel_id, room_type)"
+  )
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS hotel_taxes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hotel_id INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL,
+      code TEXT NOT NULL,
+      level TEXT NOT NULL,
+      tax_type TEXT NOT NULL CHECK(tax_type IN ('percent', 'fixed')),
+      amount REAL NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      UNIQUE(hotel_id, code)
+    )
+    """
+  )
+  conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS booking_tax_selections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      booking_id INTEGER NOT NULL,
+      tax_id INTEGER NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      UNIQUE(booking_id, tax_id)
+    )
+    """
+  )
+  ensure_default_taxes(conn, hotel_id)
 
 
 def current_user():
@@ -92,12 +272,26 @@ def current_user():
   if not user_id:
     return None
   conn = get_db()
+  default_hotel_id = ensure_default_hotel(conn)
   user = conn.execute(
-    "SELECT id, role, username FROM users WHERE id = ?",
+    "SELECT id, role, username, hotel_id FROM users WHERE id = ?",
     (user_id,)
   ).fetchone()
+  if not user:
+    conn.close()
+    return None
+  active_hotel_id = session.get("hotel_context_id") if user["role"] == "admin" else user["hotel_id"]
+  active_hotel_id = active_hotel_id or default_hotel_id
+  hotel = conn.execute(
+    "SELECT id, name, code FROM hotels WHERE id = ?",
+    (active_hotel_id,)
+  ).fetchone()
   conn.close()
-  return user
+  payload = dict(user)
+  payload["active_hotel_id"] = active_hotel_id
+  payload["active_hotel_name"] = hotel["name"] if hotel else DEFAULT_HOTEL_NAME
+  payload["active_hotel_code"] = hotel["code"] if hotel else DEFAULT_HOTEL_CODE
+  return payload
 
 
 def login_required(handler):
@@ -132,148 +326,107 @@ def parse_iso_date(date_value):
     return False
 
 
-def archive_old_data(force=False):
-  global LAST_ARCHIVE_CHECK_AT
-  now = datetime.now(APP_TIMEZONE)
-  if not force and LAST_ARCHIVE_CHECK_AT and (now - LAST_ARCHIVE_CHECK_AT).total_seconds() < ARCHIVE_CHECK_INTERVAL_SECONDS:
-    return {"archived": False, "reason": "throttled"}
+def today_iso():
+  return datetime.now(APP_TIMEZONE).date().isoformat()
 
-  LAST_ARCHIVE_CHECK_AT = now
-  cutoff = now - timedelta(days=ARCHIVE_RETENTION_DAYS)
-  cutoff_iso = cutoff.isoformat()
 
-  conn = get_db()
-  old_bookings = conn.execute(
+def nights_between(check_in_date, check_out_date):
+  start = datetime.strptime(check_in_date, "%Y-%m-%d").date()
+  end = datetime.strptime(check_out_date, "%Y-%m-%d").date()
+  return max((end - start).days, 1)
+
+
+def booking_payment_total(conn, booking_id):
+  return float(
+    conn.execute(
+      "SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE booking_id = ?",
+      (booking_id,)
+    ).fetchone()["total"]
+  )
+
+
+def booking_taxes(conn, booking_id, hotel_id, room_total):
+  rows = conn.execute(
     """
-    SELECT id, guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date, status, created_at
-    FROM bookings
-    WHERE created_at < ?
-    ORDER BY id
+    SELECT
+      t.id,
+      t.name,
+      t.code,
+      t.level,
+      t.tax_type,
+      t.amount,
+      COALESCE(s.enabled, 1) AS enabled
+    FROM hotel_taxes t
+    LEFT JOIN booking_tax_selections s
+      ON s.tax_id = t.id AND s.booking_id = ?
+    WHERE t.hotel_id = ? AND t.active = 1
+    ORDER BY t.id
     """,
-    (cutoff_iso,)
+    (booking_id, hotel_id)
   ).fetchall()
+  taxes = []
+  for row in rows:
+    amount = float(row["amount"] or 0)
+    applied_amount = round(room_total * amount / 100, 2) if row["tax_type"] == "percent" else round(amount, 2)
+    taxes.append({
+      "id": row["id"],
+      "name": row["name"],
+      "code": row["code"],
+      "level": row["level"],
+      "tax_type": row["tax_type"],
+      "rate": amount,
+      "enabled": bool(row["enabled"]),
+      "applied_amount": applied_amount if bool(row["enabled"]) else 0.0
+    })
+  return taxes
 
-  booking_ids = [row["id"] for row in old_bookings]
-  if booking_ids:
-    placeholders = ",".join("?" for _ in booking_ids)
-    old_payments = conn.execute(
-      f"""
-      SELECT id, booking_id, amount, method, addon, created_at
-      FROM payments
-      WHERE created_at < ? OR booking_id IN ({placeholders})
-      ORDER BY id
-      """,
-      [cutoff_iso, *booking_ids]
-    ).fetchall()
+
+def build_booking_payload(conn, row):
+  booking = dict(row)
+  booking["occupant_count"] = int(booking.get("occupant_count") or 0)
+  booking["nightly_rate"] = float(booking.get("nightly_rate") or 0)
+  booking["night_count"] = nights_between(booking["check_in_date"], booking["check_out_date"])
+  booking["room_total"] = round(booking["nightly_rate"] * booking["night_count"], 2)
+  booking["taxes"] = booking_taxes(conn, booking["id"], booking["hotel_id"], booking["room_total"])
+  booking["tax_total"] = round(sum(tax["applied_amount"] for tax in booking["taxes"]), 2)
+  booking["reservation_total"] = round(booking["room_total"] + booking["tax_total"], 2)
+  booking["paid_total"] = round(booking_payment_total(conn, booking["id"]), 2)
+  booking["estimated_balance"] = round(booking["reservation_total"] - booking["paid_total"], 2)
+  return booking
+
+
+def iso_date_from_timestamp(timestamp_value):
+  if not timestamp_value:
+    return ""
+  return str(timestamp_value)[:10]
+
+
+def allowed_room_types():
+  return {"King Size", "Two Beds", "Handicapped 1", "Handicapped 2"}
+
+
+def active_hotel_id_for_user(user):
+  return user["active_hotel_id"]
+
+
+def booking_where_clause(user):
+  return "WHERE hotel_id = ?", [active_hotel_id_for_user(user)]
+
+
+def hotel_guard_clause(user, alias=""):
+  prefix = f"{alias}." if alias else ""
+  return f" AND {prefix}hotel_id = ?", [active_hotel_id_for_user(user)]
+
+
+def month_bounds(month_value):
+  if not month_value:
+    month_value = datetime.now(APP_TIMEZONE).strftime("%Y-%m")
+  month_start = datetime.strptime(f"{month_value}-01", "%Y-%m-%d")
+  if month_start.month == 12:
+    next_month = datetime(month_start.year + 1, 1, 1)
   else:
-    old_payments = conn.execute(
-      """
-      SELECT id, booking_id, amount, method, addon, created_at
-      FROM payments
-      WHERE created_at < ?
-      ORDER BY id
-      """,
-      (cutoff_iso,)
-    ).fetchall()
-
-  if not old_bookings and not old_payments:
-    conn.close()
-    return {"archived": False, "reason": "no_old_data"}
-
-  ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
-  timestamp = now.strftime("%Y%m%d_%H%M%S")
-  archive_name = f"hotel_archive_{timestamp}.xlsx" if Workbook else f"hotel_archive_{timestamp}.csv"
-
-  if Workbook:
-    archive_path = ARCHIVE_DIR / archive_name
-    workbook = Workbook()
-    bookings_sheet = workbook.active
-    bookings_sheet.title = "Bookings"
-    bookings_sheet.append(["id", "guest_name", "guest_phone", "room_type", "room_no", "check_in_date", "check_out_date", "status", "created_at"])
-    for row in old_bookings:
-      bookings_sheet.append([
-        row["id"],
-        row["guest_name"],
-        row["guest_phone"],
-        row["room_type"],
-        row["room_no"],
-        row["check_in_date"],
-        row["check_out_date"],
-        row["status"],
-        row["created_at"]
-      ])
-
-    payments_sheet = workbook.create_sheet(title="Payments")
-    payments_sheet.append(["id", "booking_id", "amount", "method", "addon", "created_at"])
-    for row in old_payments:
-      payments_sheet.append([
-        row["id"],
-        row["booking_id"],
-        row["amount"],
-        row["method"],
-        row["addon"],
-        row["created_at"]
-      ])
-    workbook.save(archive_path)
-  else:
-    archive_path = ARCHIVE_DIR / archive_name
-    with archive_path.open("w", newline="", encoding="utf-8") as out_file:
-      writer = csv.writer(out_file)
-      writer.writerow(["BOOKINGS"])
-      writer.writerow(["id", "guest_name", "guest_phone", "room_type", "room_no", "check_in_date", "check_out_date", "status", "created_at"])
-      for row in old_bookings:
-        writer.writerow([
-          row["id"],
-          row["guest_name"],
-          row["guest_phone"],
-          row["room_type"],
-          row["room_no"],
-          row["check_in_date"],
-          row["check_out_date"],
-          row["status"],
-          row["created_at"]
-        ])
-      writer.writerow([])
-      writer.writerow(["PAYMENTS"])
-      writer.writerow(["id", "booking_id", "amount", "method", "addon", "created_at"])
-      for row in old_payments:
-        writer.writerow([
-          row["id"],
-          row["booking_id"],
-          row["amount"],
-          row["method"],
-          row["addon"],
-          row["created_at"]
-        ])
-
-  payment_ids = [row["id"] for row in old_payments]
-  if payment_ids:
-    placeholders = ",".join("?" for _ in payment_ids)
-    conn.execute(f"DELETE FROM payments WHERE id IN ({placeholders})", payment_ids)
-
-  if booking_ids:
-    placeholders = ",".join("?" for _ in booking_ids)
-    conn.execute(f"DELETE FROM bookings WHERE id IN ({placeholders})", booking_ids)
-
-  conn.commit()
-  conn.close()
-  return {
-    "archived": True,
-    "archiveFile": archive_name,
-    "archiveType": "xlsx" if Workbook else "csv",
-    "bookingsArchived": len(old_bookings),
-    "paymentsArchived": len(old_payments)
-  }
-
-
-@app.before_request
-def auto_archive_task():
-  if request.path.startswith("/api/"):
-    try:
-      archive_old_data(force=False)
-    except Exception:
-      # Keep API responsive even if archival fails; manual endpoint can be used to retry.
-      pass
+    next_month = datetime(month_start.year, month_start.month + 1, 1)
+  return month_value, month_start, next_month
 
 
 @app.route("/")
@@ -292,18 +445,32 @@ def login():
     return jsonify({"error": "Role, username and password are required"}), 400
 
   conn = get_db()
+  default_hotel_id = ensure_default_hotel(conn)
   user = conn.execute(
-    "SELECT id, role, username, password_hash FROM users WHERE role = ? AND username = ? LIMIT 1",
+    "SELECT id, role, username, password_hash, hotel_id FROM users WHERE role = ? AND username = ? LIMIT 1",
     (role, username)
   ).fetchone()
-  conn.close()
 
   if not user or not check_password_hash(user["password_hash"], password):
+    conn.close()
     return jsonify({"error": "Invalid credentials"}), 401
 
   session.clear()
   session["user_id"] = user["id"]
-  return jsonify({"id": user["id"], "role": user["role"], "username": user["username"]})
+  session["hotel_context_id"] = user["hotel_id"] or default_hotel_id
+  hotel = conn.execute(
+    "SELECT id, name, code FROM hotels WHERE id = ?",
+    (session["hotel_context_id"],)
+  ).fetchone()
+  conn.close()
+  return jsonify({
+    "id": user["id"],
+    "role": user["role"],
+    "username": user["username"],
+    "hotelId": session["hotel_context_id"],
+    "hotelName": hotel["name"] if hotel else DEFAULT_HOTEL_NAME,
+    "hotelCode": hotel["code"] if hotel else DEFAULT_HOTEL_CODE
+  })
 
 
 @app.post("/api/logout")
@@ -315,15 +482,85 @@ def logout():
 @app.get("/api/me")
 @login_required
 def me(user):
-  return jsonify({"id": user["id"], "role": user["role"], "username": user["username"]})
+  return jsonify({
+    "id": user["id"],
+    "role": user["role"],
+    "username": user["username"],
+    "hotelId": user["active_hotel_id"],
+    "hotelName": user["active_hotel_name"],
+    "hotelCode": user["active_hotel_code"]
+  })
 
 
-@app.post("/api/admin/archive/run")
+@app.get("/api/hotels")
 @login_required
 @roles_required({"admin"})
-def run_archive(user):
-  result = archive_old_data(force=True)
-  return jsonify(result)
+def list_hotels(user):
+  conn = get_db()
+  hotels = conn.execute(
+    "SELECT id, name, code, created_at FROM hotels ORDER BY name"
+  ).fetchall()
+  conn.close()
+  return jsonify([dict(row) for row in hotels])
+
+
+@app.post("/api/hotels")
+@login_required
+@roles_required({"admin"})
+def create_hotel(user):
+  payload = request.get_json(silent=True) or {}
+  name = (payload.get("name") or "").strip()
+  code = (payload.get("code") or "").strip().lower()
+  if len(name) < 3:
+    return jsonify({"error": "Hotel name must be at least 3 characters"}), 400
+  if len(code) < 3:
+    return jsonify({"error": "Hotel code must be at least 3 characters"}), 400
+
+  conn = get_db()
+  existing = conn.execute(
+    "SELECT id FROM hotels WHERE name = ? OR code = ? LIMIT 1",
+    (name, code)
+  ).fetchone()
+  if existing:
+    conn.close()
+    return jsonify({"error": "Hotel already exists"}), 409
+  cursor = conn.execute(
+    """
+    INSERT INTO hotels (name, code, created_at)
+    VALUES (?, ?, ?)
+    """,
+    (name, code, utc_now_iso())
+  )
+  ensure_default_taxes(conn, cursor.lastrowid)
+  conn.commit()
+  hotel = conn.execute(
+    "SELECT id, name, code, created_at FROM hotels WHERE id = ?",
+    (cursor.lastrowid,)
+  ).fetchone()
+  conn.close()
+  return jsonify(dict(hotel)), 201
+
+
+@app.post("/api/admin/hotel-context")
+@login_required
+@roles_required({"admin"})
+def set_hotel_context(user):
+  payload = request.get_json(silent=True) or {}
+  hotel_id = payload.get("hotelId")
+  try:
+    hotel_id = int(hotel_id)
+  except (TypeError, ValueError):
+    return jsonify({"error": "Valid hotel is required"}), 400
+  conn = get_db()
+  hotel = conn.execute(
+    "SELECT id, name, code FROM hotels WHERE id = ?",
+    (hotel_id,)
+  ).fetchone()
+  conn.close()
+  if not hotel:
+    return jsonify({"error": "Hotel not found"}), 404
+  session["hotel_context_id"] = hotel_id
+  return jsonify({"hotelId": hotel["id"], "hotelName": hotel["name"], "hotelCode": hotel["code"]})
 
 
 @app.post("/api/users")
@@ -334,6 +571,7 @@ def create_user(user):
   role = (payload.get("role") or "").strip()
   username = (payload.get("username") or "").strip()
   password = payload.get("password") or ""
+  hotel_id = payload.get("hotelId")
 
   if role not in {"frontdesk", "manager"}:
     return jsonify({"error": "Role must be frontdesk or manager"}), 400
@@ -343,6 +581,18 @@ def create_user(user):
     return jsonify({"error": "Password must be at least 8 characters"}), 400
 
   conn = get_db()
+  try:
+    hotel_id = int(hotel_id)
+  except (TypeError, ValueError):
+    conn.close()
+    return jsonify({"error": "Hotel is required for staff account"}), 400
+  hotel = conn.execute(
+    "SELECT id, name FROM hotels WHERE id = ?",
+    (hotel_id,)
+  ).fetchone()
+  if not hotel:
+    conn.close()
+    return jsonify({"error": "Selected hotel was not found"}), 404
   existing = conn.execute(
     "SELECT id FROM users WHERE username = ? LIMIT 1",
     (username,)
@@ -353,34 +603,75 @@ def create_user(user):
 
   cursor = conn.execute(
     """
-    INSERT INTO users (role, username, password_hash, created_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO users (role, username, password_hash, hotel_id, created_at)
+    VALUES (?, ?, ?, ?, ?)
     """,
-    (role, username, generate_password_hash(password), datetime.utcnow().isoformat())
+    (role, username, generate_password_hash(password), hotel_id, utc_now_iso())
   )
   conn.commit()
   user_id = cursor.lastrowid
   row = conn.execute(
-    "SELECT id, role, username, created_at FROM users WHERE id = ?",
+    "SELECT id, role, username, hotel_id, created_at FROM users WHERE id = ?",
     (user_id,)
   ).fetchone()
   conn.close()
   return jsonify(dict(row)), 201
 
 
+@app.post("/api/admin/change-password")
+@login_required
+@roles_required({"admin"})
+def change_admin_password(user):
+  payload = request.get_json(silent=True) or {}
+  current_password = payload.get("currentPassword") or ""
+  new_password = payload.get("newPassword") or ""
+
+  if not current_password or not new_password:
+    return jsonify({"error": "Current password and new password are required"}), 400
+  if len(new_password) < 8:
+    return jsonify({"error": "New password must be at least 8 characters"}), 400
+
+  conn = get_db()
+  admin_user = conn.execute(
+    "SELECT id, password_hash FROM users WHERE id = ? AND role = 'admin' LIMIT 1",
+    (user["id"],)
+  ).fetchone()
+  if not admin_user:
+    conn.close()
+    return jsonify({"error": "Admin account not found"}), 404
+  if not check_password_hash(admin_user["password_hash"], current_password):
+    conn.close()
+    return jsonify({"error": "Current password is incorrect"}), 401
+
+  conn.execute(
+    "UPDATE users SET password_hash = ? WHERE id = ?",
+    (generate_password_hash(new_password), user["id"])
+  )
+  conn.commit()
+  conn.close()
+  return jsonify({"ok": True})
+
+
 @app.get("/api/bookings")
 @login_required
 def list_bookings(user):
   conn = get_db()
+  where_clause, params = booking_where_clause(user)
   bookings = conn.execute(
-    """
-    SELECT id, guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date, status, created_at
+    f"""
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number,
+           market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
     FROM bookings
+    {where_clause}
     ORDER BY id DESC
-    """
+    """,
+    params
   ).fetchall()
+  payload = [build_booking_payload(conn, row) for row in bookings]
   conn.close()
-  return jsonify([dict(row) for row in bookings])
+  return jsonify(payload)
 
 
 @app.post("/api/bookings")
@@ -390,8 +681,14 @@ def create_booking(user):
   payload = request.get_json(silent=True) or {}
   guest_name = (payload.get("guestName") or "").strip()
   guest_phone = (payload.get("guestPhone") or "").strip()
+  guest_address = (payload.get("guestAddress") or "").strip()
+  document_id_type = (payload.get("documentIdType") or "").strip()
+  document_id_number = (payload.get("documentIdNumber") or "").strip()
+  market_source = (payload.get("marketSource") or "").strip()
   room_type = (payload.get("roomType") or "").strip()
   room_no = (payload.get("roomNo") or "").strip()
+  occupant_count = payload.get("occupantCount")
+  nightly_rate = payload.get("nightlyRate")
   check_in_date = (payload.get("checkInDate") or "").strip()
   check_out_date = (payload.get("checkOutDate") or "").strip()
 
@@ -401,15 +698,28 @@ def create_booking(user):
     return jsonify({"error": "Date format must be YYYY-MM-DD"}), 400
   if check_out_date < check_in_date:
     return jsonify({"error": "Check-out date cannot be before check-in date"}), 400
+  try:
+    occupant_count = int(occupant_count)
+    nightly_rate = float(nightly_rate)
+  except (TypeError, ValueError):
+    return jsonify({"error": "Occupants and nightly rate must be valid numbers"}), 400
+  if occupant_count < 1:
+    return jsonify({"error": "Occupants must be at least 1"}), 400
+  if nightly_rate <= 0:
+    return jsonify({"error": "Nightly rate must be greater than 0"}), 400
 
   conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
   room_conflict = conn.execute(
     """
     SELECT id FROM bookings
-    WHERE room_no = ? AND status != 'Checked-out'
+    WHERE hotel_id = ?
+      AND room_no = ?
+      AND status != 'Checked-out'
+      AND NOT (check_out_date <= ? OR check_in_date >= ?)
     LIMIT 1
     """,
-    (room_no,)
+    (hotel_id, room_no, check_in_date, check_out_date)
   ).fetchone()
   if room_conflict:
     conn.close()
@@ -418,30 +728,43 @@ def create_booking(user):
   cursor = conn.execute(
     """
     INSERT INTO bookings (
-      guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'Reserved', ?)
+      hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+      room_type, room_no, occupant_count, nightly_rate,
+      check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'Reserved', ?)
     """,
     (
+      hotel_id,
       guest_name,
       guest_phone,
+      guest_address or None,
+      document_id_type or None,
+      document_id_number or None,
+      market_source or None,
       room_type,
       room_no,
+      occupant_count,
+      nightly_rate,
       check_in_date,
       check_out_date,
-      datetime.utcnow().isoformat()
+      utc_now_iso()
     )
   )
   conn.commit()
   booking_id = cursor.lastrowid
   row = conn.execute(
     """
-    SELECT id, guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date, status, created_at
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number,
+           market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
     FROM bookings WHERE id = ?
     """,
     (booking_id,)
   ).fetchone()
+  payload = build_booking_payload(conn, row)
   conn.close()
-  return jsonify(dict(row)), 201
+  return jsonify(payload), 201
 
 
 @app.post("/api/bookings/<int:booking_id>/checkin")
@@ -449,15 +772,37 @@ def create_booking(user):
 @roles_required({"admin", "frontdesk", "manager"})
 def checkin_booking(user, booking_id):
   conn = get_db()
-  booking = conn.execute("SELECT id, status FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, status, check_in_date, check_out_date
+           , checked_in_at, checked_out_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
   if not booking:
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
   if booking["status"] == "Checked-out":
     conn.close()
     return jsonify({"error": "Booking already checked-out"}), 409
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] == "Checked-in":
+    conn.close()
+    return jsonify({"error": "Booking already checked-in"}), 409
+  if booking["check_in_date"] != today_iso():
+    conn.close()
+    return jsonify({"error": "Guests can only be checked in on the actual check-in date"}), 409
+  if booking_payment_total(conn, booking_id) <= 0:
+    conn.close()
+    return jsonify({"error": "Collect payment before check-in"}), 409
 
-  conn.execute("UPDATE bookings SET status = 'Checked-in' WHERE id = ?", (booking_id,))
+  conn.execute(
+    "UPDATE bookings SET status = 'Checked-in', checked_in_at = ?, checked_out_at = NULL WHERE id = ?",
+    (datetime.now(APP_TIMEZONE).isoformat(), booking_id)
+  )
   conn.commit()
   conn.close()
   return jsonify({"ok": True})
@@ -468,18 +813,125 @@ def checkin_booking(user, booking_id):
 @roles_required({"admin", "frontdesk", "manager"})
 def checkout_booking(user, booking_id):
   conn = get_db()
-  booking = conn.execute("SELECT id, status FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, status, checked_in_at, checked_out_at, nightly_rate, check_in_date, check_out_date
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
   if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
   if booking["status"] == "Checked-out":
     conn.close()
     return jsonify({"error": "Booking already checked-out"}), 409
+  if booking["status"] != "Checked-in":
+    conn.close()
+    return jsonify({"error": "Only checked-in reservations can be checked out"}), 409
+  booking_payload = build_booking_payload(conn, booking)
+  remaining_balance = round(float(booking_payload["estimated_balance"] or 0), 2)
+  if remaining_balance > 0:
+    conn.close()
+    return jsonify({"error": f"Collect the remaining balance first: ${remaining_balance:.2f}"}), 409
 
-  conn.execute("UPDATE bookings SET status = 'Checked-out' WHERE id = ?", (booking_id,))
+  conn.execute(
+    "UPDATE bookings SET status = 'Checked-out', checked_out_at = ? WHERE id = ?",
+    (datetime.now(APP_TIMEZONE).isoformat(), booking_id)
+  )
   conn.commit()
   conn.close()
   return jsonify({"ok": True})
+
+
+@app.post("/api/bookings/<int:booking_id>/update")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def update_booking(user, booking_id):
+  payload = request.get_json(silent=True) or {}
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings
+    WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] == "Checked-out":
+    conn.close()
+    return jsonify({"error": "Checked-out reservations cannot be edited"}), 409
+
+  new_check_in_date = (payload.get("checkInDate") or booking["check_in_date"]).strip()
+  new_check_out_date = (payload.get("checkOutDate") or booking["check_out_date"]).strip()
+  new_room_type = (payload.get("roomType") or booking["room_type"]).strip()
+  new_room_no = (payload.get("roomNo") or booking["room_no"]).strip()
+
+  if not parse_iso_date(new_check_in_date) or not parse_iso_date(new_check_out_date):
+    conn.close()
+    return jsonify({"error": "Date format must be YYYY-MM-DD"}), 400
+  if new_check_out_date < new_check_in_date:
+    conn.close()
+    return jsonify({"error": "Check-out date cannot be before check-in date"}), 400
+  if new_room_type not in allowed_room_types():
+    conn.close()
+    return jsonify({"error": "Invalid room type"}), 400
+  if not new_room_no:
+    conn.close()
+    return jsonify({"error": "Room number is required"}), 400
+  if booking["status"] == "Checked-in" and new_check_in_date != booking["check_in_date"]:
+    conn.close()
+    return jsonify({"error": "Checked-in reservations cannot change the original check-in date"}), 409
+
+  room_conflict = conn.execute(
+    """
+    SELECT id FROM bookings
+    WHERE hotel_id = ?
+      AND room_no = ?
+      AND id != ?
+      AND status != 'Checked-out'
+      AND NOT (check_out_date <= ? OR check_in_date >= ?)
+    LIMIT 1
+    """,
+    (booking["hotel_id"], new_room_no, booking_id, new_check_in_date, new_check_out_date)
+  ).fetchone()
+  if room_conflict:
+    conn.close()
+    return jsonify({"error": f"Room {new_room_no} is already assigned to an active stay"}), 409
+
+  conn.execute(
+    """
+    UPDATE bookings
+    SET room_type = ?, room_no = ?, check_in_date = ?, check_out_date = ?
+    WHERE id = ?
+    """,
+    (new_room_type, new_room_no, new_check_in_date, new_check_out_date, booking_id)
+  )
+  conn.commit()
+  row = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings
+    WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  result = build_booking_payload(conn, row)
+  conn.close()
+  return jsonify(result)
 
 
 @app.post("/api/bookings/<int:booking_id>/extend")
@@ -494,13 +946,16 @@ def extend_booking(user, booking_id):
   conn = get_db()
   booking = conn.execute(
     """
-    SELECT id, status, check_in_date, check_out_date
+    SELECT id, hotel_id, status, check_in_date, check_out_date, checked_in_at, checked_out_at, nightly_rate
     FROM bookings
     WHERE id = ?
     """,
     (booking_id,)
   ).fetchone()
   if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
   if booking["status"] != "Checked-in":
@@ -513,6 +968,8 @@ def extend_booking(user, booking_id):
     conn.close()
     return jsonify({"error": "Check-out date cannot be before check-in date"}), 400
 
+  extra_nights = nights_between(booking["check_out_date"], new_check_out_date)
+  estimated_balance = round(extra_nights * float(booking["nightly_rate"] or 0), 2)
   conn.execute(
     "UPDATE bookings SET check_out_date = ? WHERE id = ?",
     (new_check_out_date, booking_id)
@@ -520,13 +977,18 @@ def extend_booking(user, booking_id):
   conn.commit()
   row = conn.execute(
     """
-    SELECT id, guest_name, guest_phone, room_type, room_no, check_in_date, check_out_date, status, created_at
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
     FROM bookings WHERE id = ?
     """,
     (booking_id,)
   ).fetchone()
+  payload = build_booking_payload(conn, row)
   conn.close()
-  return jsonify(dict(row))
+  payload["extension_nights"] = extra_nights
+  payload["extension_balance"] = estimated_balance
+  return jsonify(payload)
 
 
 @app.get("/api/payments")
@@ -535,13 +997,134 @@ def list_payments(user):
   conn = get_db()
   payments = conn.execute(
     """
-    SELECT id, booking_id, amount, method, addon, created_at
-    FROM payments
-    ORDER BY id DESC
-    """
+    SELECT p.id, p.booking_id, p.amount, p.method, p.addon, p.created_at
+    FROM payments p
+    JOIN bookings b ON b.id = p.booking_id
+    WHERE b.hotel_id = ?
+    ORDER BY p.id DESC
+    """,
+    (active_hotel_id_for_user(user),)
   ).fetchall()
   conn.close()
   return jsonify([dict(row) for row in payments])
+
+
+@app.get("/api/rates")
+@login_required
+def list_rates(user):
+  month = (request.args.get("month") or "").strip()
+  if month:
+    try:
+      month, month_start, next_month = month_bounds(month)
+    except ValueError:
+      return jsonify({"error": "Month must be in YYYY-MM format"}), 400
+  else:
+    month = datetime.now(APP_TIMEZONE).strftime("%Y-%m")
+    _, month_start, next_month = month_bounds(month)
+
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  defaults = conn.execute(
+    """
+    SELECT room_type, nightly_rate, updated_at
+    FROM default_room_rates
+    WHERE hotel_id = ?
+    ORDER BY room_type
+    """
+  , (hotel_id,)).fetchall()
+  rows = conn.execute(
+    """
+    SELECT id, rate_date, room_type, nightly_rate, updated_at
+    FROM room_rates
+    WHERE hotel_id = ? AND rate_date >= ? AND rate_date < ?
+    ORDER BY rate_date, room_type
+    """,
+    (hotel_id, month_start.strftime("%Y-%m-%d"), next_month.strftime("%Y-%m-%d"))
+  ).fetchall()
+  conn.close()
+  return jsonify({
+    "month": month,
+    "defaults": [dict(row) for row in defaults],
+    "rates": [dict(row) for row in rows]
+  })
+
+
+@app.post("/api/rates")
+@login_required
+@roles_required({"admin", "manager"})
+def save_rates(user):
+  payload = request.get_json(silent=True) or {}
+  conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
+  updated_defaults = []
+  updated_rows = []
+  defaults = payload.get("defaults")
+  if isinstance(defaults, list):
+    for entry in defaults:
+      room_type = (entry.get("roomType") or "").strip()
+      nightly_rate = entry.get("nightlyRate")
+      if room_type not in allowed_room_types():
+        conn.close()
+        return jsonify({"error": "Invalid room type"}), 400
+      try:
+        nightly_rate = float(nightly_rate)
+      except (TypeError, ValueError):
+        conn.close()
+        return jsonify({"error": "Nightly rate must be a number"}), 400
+      if nightly_rate < 0:
+        conn.close()
+        return jsonify({"error": "Nightly rate cannot be negative"}), 400
+      conn.execute(
+        """
+        INSERT INTO default_room_rates (hotel_id, room_type, nightly_rate, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(hotel_id, room_type)
+        DO UPDATE SET nightly_rate = excluded.nightly_rate, updated_at = excluded.updated_at
+        """,
+        (hotel_id, room_type, nightly_rate, utc_now_iso())
+      )
+      updated_defaults.append({"room_type": room_type, "nightly_rate": nightly_rate})
+
+  rates = payload.get("rates")
+  if isinstance(rates, list):
+    for entry in rates:
+      rate_date = (entry.get("rateDate") or "").strip()
+      room_type = (entry.get("roomType") or "").strip()
+      nightly_rate = entry.get("nightlyRate")
+      if not parse_iso_date(rate_date):
+        conn.close()
+        return jsonify({"error": "Rate date must be YYYY-MM-DD"}), 400
+      if room_type not in allowed_room_types():
+        conn.close()
+        return jsonify({"error": "Invalid room type"}), 400
+      try:
+        nightly_rate = float(nightly_rate)
+      except (TypeError, ValueError):
+        conn.close()
+        return jsonify({"error": "Nightly rate must be a number"}), 400
+      if nightly_rate < 0:
+        conn.close()
+        return jsonify({"error": "Nightly rate cannot be negative"}), 400
+      conn.execute(
+        """
+        INSERT INTO room_rates (hotel_id, rate_date, room_type, nightly_rate, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(hotel_id, rate_date, room_type)
+        DO UPDATE SET nightly_rate = excluded.nightly_rate, updated_at = excluded.updated_at
+        """,
+        (hotel_id, rate_date, room_type, nightly_rate, utc_now_iso())
+      )
+      updated_rows.append({
+        "rate_date": rate_date,
+        "room_type": room_type,
+        "nightly_rate": nightly_rate
+      })
+  if not updated_defaults and not updated_rows:
+    conn.close()
+    return jsonify({"error": "No rates were provided"}), 400
+  conn.commit()
+  conn.close()
+  return jsonify({"defaults": updated_defaults, "updated": updated_rows})
 
 
 @app.post("/api/payments")
@@ -569,8 +1152,18 @@ def create_payment(user):
     return jsonify({"error": "Amount must be greater than 0"}), 400
 
   conn = get_db()
-  booking = conn.execute("SELECT id FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
   if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
     conn.close()
     return jsonify({"error": "Booking not found"}), 404
 
@@ -579,7 +1172,7 @@ def create_payment(user):
     INSERT INTO payments (booking_id, amount, method, addon, created_at)
     VALUES (?, ?, ?, ?, ?)
     """,
-    (booking_id, amount, method, addon, datetime.utcnow().isoformat())
+    (booking_id, amount, method, addon, utc_now_iso())
   )
   conn.commit()
   payment_id = cursor.lastrowid
@@ -590,38 +1183,120 @@ def create_payment(user):
     """,
     (payment_id,)
   ).fetchone()
+  booking_payload = build_booking_payload(conn, booking)
   conn.close()
-  return jsonify(dict(row)), 201
+  return jsonify({"payment": dict(row), "booking": booking_payload}), 201
+
+
+@app.post("/api/bookings/<int:booking_id>/taxes")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def update_booking_taxes(user, booking_id):
+  payload = request.get_json(silent=True) or {}
+  taxes = payload.get("taxes")
+  if not isinstance(taxes, list):
+    return jsonify({"error": "Taxes payload must be a list"}), 400
+
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+
+  valid_tax_ids = {
+    row["id"] for row in conn.execute(
+      "SELECT id FROM hotel_taxes WHERE hotel_id = ? AND active = 1",
+      (booking["hotel_id"],)
+    ).fetchall()
+  }
+  for item in taxes:
+    tax_id = item.get("taxId")
+    enabled = item.get("enabled")
+    try:
+      tax_id = int(tax_id)
+    except (TypeError, ValueError):
+      conn.close()
+      return jsonify({"error": "Invalid tax ID"}), 400
+    if tax_id not in valid_tax_ids:
+      conn.close()
+      return jsonify({"error": "Tax does not belong to this hotel"}), 400
+    conn.execute(
+      """
+      INSERT INTO booking_tax_selections (booking_id, tax_id, enabled, updated_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(booking_id, tax_id)
+      DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at
+      """,
+      (booking_id, tax_id, 1 if bool(enabled) else 0, utc_now_iso())
+    )
+
+  conn.commit()
+  refreshed = conn.execute(
+    """
+    SELECT id, hotel_id, guest_name, guest_phone, guest_address, document_id_type, document_id_number, market_source,
+           room_type, room_no, occupant_count, nightly_rate,
+           check_in_date, check_out_date, checked_in_at, checked_out_at, status, created_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  result = build_booking_payload(conn, refreshed)
+  conn.close()
+  return jsonify(result)
 
 
 @app.get("/api/stats")
 @login_required
 def stats(user):
   conn = get_db()
-  today = datetime.now(APP_TIMEZONE).date().isoformat()
-  total_bookings = conn.execute("SELECT COUNT(*) AS c FROM bookings").fetchone()["c"]
-  active_stays = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE status = 'Checked-in'"
-  ).fetchone()["c"]
-  checked_out = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE status = 'Checked-out'"
-  ).fetchone()["c"]
+  today = today_iso()
+  hotel_id = active_hotel_id_for_user(user)
+  total_bookings = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ?", (hotel_id,)).fetchone()["c"]
+  active_stays = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND status = 'Checked-in'", (hotel_id,)).fetchone()["c"]
+  checked_out = conn.execute("SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND status = 'Checked-out'", (hotel_id,)).fetchone()["c"]
   total_revenue = conn.execute(
-    "SELECT COALESCE(SUM(amount), 0) AS total FROM payments"
+    """
+    SELECT COALESCE(SUM(p.amount), 0) AS total
+    FROM payments p JOIN bookings b ON b.id = p.booking_id
+    WHERE b.hotel_id = ?
+    """,
+    (hotel_id,)
   ).fetchone()["total"]
   arrivals_today = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE check_in_date = ? AND status = 'Checked-in'",
-    (today,)
+    "SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND check_in_date = ? AND status = 'Reserved'",
+    (hotel_id, today)
   ).fetchone()["c"]
   departures_today = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE status = 'Checked-out'",
+    """
+    SELECT COUNT(*) AS c FROM bookings
+    WHERE hotel_id = ?
+      AND status = 'Checked-in'
+      AND check_out_date = ?
+      AND checked_out_at IS NULL
+    """,
+    (hotel_id, today)
   ).fetchone()["c"]
   stayovers_today = conn.execute(
     """
     SELECT COUNT(*) AS c FROM bookings
-    WHERE status = 'Checked-in' AND check_in_date < ? AND check_out_date > ?
+    WHERE hotel_id = ?
+      AND status = 'Checked-in'
+      AND check_in_date <= ?
+      AND check_out_date > ?
+      AND checked_out_at IS NULL
     """,
-    (today, today)
+    (hotel_id, today, today)
   ).fetchone()["c"]
   conn.close()
   return jsonify(
@@ -642,17 +1317,10 @@ def stats(user):
 @roles_required({"admin", "manager"})
 def monthly_report(user):
   month = (request.args.get("month") or "").strip()
-  if not month:
-    month = datetime.now(APP_TIMEZONE).strftime("%Y-%m")
   try:
-    month_start = datetime.strptime(f"{month}-01", "%Y-%m-%d")
+    month, month_start, next_month = month_bounds(month)
   except ValueError:
     return jsonify({"error": "Month must be in YYYY-MM format"}), 400
-
-  if month_start.month == 12:
-    next_month = datetime(month_start.year + 1, 1, 1)
-  else:
-    next_month = datetime(month_start.year, month_start.month + 1, 1)
 
   month_start_iso = month_start.isoformat()
   next_month_iso = next_month.isoformat()
@@ -660,25 +1328,34 @@ def monthly_report(user):
   next_month_date = next_month.strftime("%Y-%m-%d")
 
   conn = get_db()
+  hotel_id = active_hotel_id_for_user(user)
   bookings_created = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE created_at >= ? AND created_at < ?",
-    (month_start_iso, next_month_iso)
+    "SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND created_at >= ? AND created_at < ?",
+    (hotel_id, month_start_iso, next_month_iso)
   ).fetchone()["c"]
   checkins_in_month = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE check_in_date >= ? AND check_in_date < ?",
-    (month_start_date, next_month_date)
+    "SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND check_in_date >= ? AND check_in_date < ?",
+    (hotel_id, month_start_date, next_month_date)
   ).fetchone()["c"]
   departures_in_month = conn.execute(
-    "SELECT COUNT(*) AS c FROM bookings WHERE check_out_date >= ? AND check_out_date < ?",
-    (month_start_date, next_month_date)
+    "SELECT COUNT(*) AS c FROM bookings WHERE hotel_id = ? AND check_out_date >= ? AND check_out_date < ?",
+    (hotel_id, month_start_date, next_month_date)
   ).fetchone()["c"]
   payments_count = conn.execute(
-    "SELECT COUNT(*) AS c FROM payments WHERE created_at >= ? AND created_at < ?",
-    (month_start_iso, next_month_iso)
+    """
+    SELECT COUNT(*) AS c
+    FROM payments p JOIN bookings b ON b.id = p.booking_id
+    WHERE b.hotel_id = ? AND p.created_at >= ? AND p.created_at < ?
+    """,
+    (hotel_id, month_start_iso, next_month_iso)
   ).fetchone()["c"]
   revenue = conn.execute(
-    "SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE created_at >= ? AND created_at < ?",
-    (month_start_iso, next_month_iso)
+    """
+    SELECT COALESCE(SUM(p.amount), 0) AS total
+    FROM payments p JOIN bookings b ON b.id = p.booking_id
+    WHERE b.hotel_id = ? AND p.created_at >= ? AND p.created_at < ?
+    """,
+    (hotel_id, month_start_iso, next_month_iso)
   ).fetchone()["total"]
   conn.close()
 

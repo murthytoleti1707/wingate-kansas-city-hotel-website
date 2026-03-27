@@ -25,9 +25,19 @@ const state = {
     paymentsCount: 0,
     revenue: 0
   },
+  roomRates: {
+    month: "",
+    defaults: {},
+    overrides: []
+  },
+  hotels: [],
   bookingFilter: "all",
   activePage: "operations",
-  selectedReservationId: null
+  selectedReservationId: null,
+  wizardMode: "reservation",
+  wizardStep: 1,
+  extensionEstimate: null,
+  extensionPaymentPosted: false
 };
 
 const loginView = document.getElementById("loginView");
@@ -35,9 +45,11 @@ const dashboardView = document.getElementById("dashboardView");
 const loginForm = document.getElementById("loginForm");
 const bookingForm = document.getElementById("bookingForm");
 const paymentForm = document.getElementById("paymentForm");
+const extendStayForm = document.getElementById("extendStayForm");
+const stayEditForm = document.getElementById("stayEditForm");
+const roomEditForm = document.getElementById("roomEditForm");
 const selectedBookingIdInput = document.getElementById("selectedBookingId");
 const selectedBookingLabelInput = document.getElementById("selectedBookingLabel");
-const extendStayForm = document.getElementById("extendStayForm");
 const extendBookingIdInput = document.getElementById("extendBookingId");
 const extendBookingLabelInput = document.getElementById("extendBookingLabel");
 const extendCheckOutDateInput = document.getElementById("extendCheckOutDate");
@@ -45,10 +57,21 @@ const bookingTableBody = document.getElementById("bookingTableBody");
 const bookingSummary = document.getElementById("bookingSummary");
 const clearFilterBtn = document.getElementById("clearFilterBtn");
 const welcomeText = document.getElementById("welcomeText");
+const heroHotelText = document.getElementById("heroHotelText");
+const activeHotelText = document.getElementById("activeHotelText");
 const dashboardTitle = document.getElementById("dashboardTitle");
 const statsGrid = document.getElementById("statsGrid");
+const availableRoomsCount = document.getElementById("availableRoomsCount");
+const todayRateCards = document.getElementById("todayRateCards");
+const revenueCards = document.getElementById("revenueCards");
+const rateCalendarBtn = document.getElementById("rateCalendarBtn");
+const rateCalendarModal = document.getElementById("rateCalendarModal");
+const rateCalendarGrid = document.getElementById("rateCalendarGrid");
+const closeRateCalendarBtn = document.getElementById("closeRateCalendarBtn");
+const printMonthlyReportBtn = document.getElementById("printMonthlyReportBtn");
 const roleBadge = document.getElementById("roleBadge");
 const logoutBtn = document.getElementById("logoutBtn");
+const adminHotelSelect = document.getElementById("adminHotelSelect");
 const flashMessage = document.getElementById("flashMessage");
 const loginFlash = document.getElementById("loginFlash");
 const navOpsBtn = document.getElementById("navOpsBtn");
@@ -56,13 +79,34 @@ const navBookingsBtn = document.getElementById("navBookingsBtn");
 const operationsPage = document.getElementById("operationsPage");
 const bookingsPage = document.getElementById("bookingsPage");
 const reservationPage = document.getElementById("reservationPage");
+const wizardPage = document.getElementById("wizardPage");
+const wizardStepOne = document.getElementById("wizardStepOne");
+const wizardStepTwo = document.getElementById("wizardStepTwo");
+const wizardModeHint = document.getElementById("wizardModeHint");
+const wizardBookingSummary = document.getElementById("wizardBookingSummary");
+const backFromWizardBtn = document.getElementById("backFromWizardBtn");
 const backToBookingsBtn = document.getElementById("backToBookingsBtn");
 const staffPanel = document.getElementById("staffPanel");
+const hotelForm = document.getElementById("hotelForm");
 const staffForm = document.getElementById("staffForm");
-const archiveBtn = document.getElementById("archiveBtn");
+const adminPasswordForm = document.getElementById("adminPasswordForm");
+const staffHotelSelect = document.getElementById("staffHotel");
 const monthlyPanel = document.getElementById("monthlyPanel");
 const monthlyGrid = document.getElementById("monthlyGrid");
 const monthInput = document.getElementById("monthInput");
+const ratesPanel = document.getElementById("ratesPanel");
+const ratesMonthInput = document.getElementById("ratesMonthInput");
+const ratesTableBody = document.getElementById("ratesTableBody");
+const defaultRatesForm = document.getElementById("defaultRatesForm");
+const overrideRateForm = document.getElementById("overrideRateForm");
+const defaultRateKingSize = document.getElementById("defaultRateKingSize");
+const defaultRateTwoBeds = document.getElementById("defaultRateTwoBeds");
+const defaultRateHandicapped1 = document.getElementById("defaultRateHandicapped1");
+const defaultRateHandicapped2 = document.getElementById("defaultRateHandicapped2");
+const overrideRateDate = document.getElementById("overrideRateDate");
+const overrideRateDateDisplay = document.getElementById("overrideRateDateDisplay");
+const overrideRoomType = document.getElementById("overrideRoomType");
+const overrideNightlyRate = document.getElementById("overrideNightlyRate");
 const drilldownPanel = document.getElementById("drilldownPanel");
 const drilldownTitle = document.getElementById("drilldownTitle");
 const drilldownHint = document.getElementById("drilldownHint");
@@ -77,17 +121,86 @@ const occupiedDirtyCount = document.getElementById("occupiedDirtyCount");
 const newReservationBtn = document.getElementById("newReservationBtn");
 const walkInBtn = document.getElementById("walkInBtn");
 const checkInSelectedBtn = document.getElementById("checkInSelectedBtn");
+const collectPaymentBtn = document.getElementById("collectPaymentBtn");
+const paymentMethodHint = document.getElementById("paymentMethodHint");
 const reservationDetailPanel = document.getElementById("reservationDetailPanel");
 const reservationDetailHeader = document.getElementById("reservationDetailHeader");
+const reservationStatusBadge = document.getElementById("reservationStatusBadge");
+const reservationTopCheckInBtn = document.getElementById("reservationTopCheckInBtn");
+const reservationTopCheckOutBtn = document.getElementById("reservationTopCheckOutBtn");
+const reservationTopPrintBtn = document.getElementById("reservationTopPrintBtn");
 const reservationDetailMeta = document.getElementById("reservationDetailMeta");
+const reservationReceiptSummary = document.getElementById("reservationReceiptSummary");
+const reservationTaxesList = document.getElementById("reservationTaxesList");
 const reservationPaymentList = document.getElementById("reservationPaymentList");
+const reservationActionPanel = document.getElementById("reservationActionPanel");
+const reservationActionHint = document.getElementById("reservationActionHint");
+const reservationActionSummary = document.getElementById("reservationActionSummary");
+const reservationActionForm = document.getElementById("reservationActionForm");
+const reservationActionBookingLabel = document.getElementById("reservationActionBookingLabel");
+const reservationActionAmount = document.getElementById("reservationActionAmount");
+const reservationActionMethod = document.getElementById("reservationActionMethod");
+const reservationActionAddon = document.getElementById("reservationActionAddon");
+const reservationCollectPaymentBtn = document.getElementById("reservationCollectPaymentBtn");
+const reservationCheckInBtn = document.getElementById("reservationCheckInBtn");
+const reservationActionPaymentHint = document.getElementById("reservationActionPaymentHint");
+const rateTableBody = document.getElementById("rateTableBody");
+const guestProfileToggle = document.getElementById("guestProfileToggle");
+const guestProfileName = document.getElementById("guestProfileName");
+const stayInfoBox = document.getElementById("stayInfoBox");
+const roomInfoBox = document.getElementById("roomInfoBox");
+const editCheckInDate = document.getElementById("editCheckInDate");
+const editCheckOutDate = document.getElementById("editCheckOutDate");
+const editCheckInDateDisplay = document.getElementById("editCheckInDateDisplay");
+const editCheckOutDateDisplay = document.getElementById("editCheckOutDateDisplay");
+const editRoomType = document.getElementById("editRoomType");
+const editRoomNo = document.getElementById("editRoomNo");
+const roomNumberOptions = document.getElementById("roomNumberOptions");
+const folioSummaryBox = document.getElementById("folioSummaryBox");
+const folioDetailsPanel = document.getElementById("folioDetailsPanel");
+const folioToggleBtn = document.getElementById("folioToggleBtn");
+const folioCollectPaymentBtn = document.getElementById("folioCollectPaymentBtn");
+const folioPaymentForm = document.getElementById("folioPaymentForm");
+const folioPaymentAmount = document.getElementById("folioPaymentAmount");
+const folioPaymentMethod = document.getElementById("folioPaymentMethod");
+const folioPaymentAddon = document.getElementById("folioPaymentAddon");
+const folioPaymentHint = document.getElementById("folioPaymentHint");
+const stayEditBtn = document.getElementById("stayEditBtn");
+const roomEditBtn = document.getElementById("roomEditBtn");
+const roomAssignBtn = document.getElementById("roomAssignBtn");
 const checkInDateInput = document.getElementById("checkInDate");
 const checkOutDateInput = document.getElementById("checkOutDate");
+const checkInDateDisplay = document.getElementById("checkInDateDisplay");
+const checkOutDateDisplay = document.getElementById("checkOutDateDisplay");
+const extensionEstimateBox = document.getElementById("extensionEstimateBox");
+const extensionEstimateTitle = document.getElementById("extensionEstimateTitle");
+const extensionEstimateText = document.getElementById("extensionEstimateText");
+const postExtensionPaymentBtn = document.getElementById("postExtensionPaymentBtn");
+const extendPaymentMethodInput = document.getElementById("extendPaymentMethod");
+const extendCheckOutDateDisplay = document.getElementById("extendCheckOutDateDisplay");
 
 const HOTEL_TOTAL_ROOMS = 100;
+const APP_TIMEZONE = "America/Chicago";
+const ROOM_TYPES = ["King Size", "Two Beds", "Handicapped 1", "Handicapped 2"];
+const ROOM_NUMBERS = Array.from({ length: 32 }, (_, index) => String(100 + index));
+
+function getTodayIso() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: APP_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
 
 function formatDate(dateStr) {
   if (!dateStr) return "-";
+  const parts = dateStr.split("-");
+  if (parts.length === 3) {
+    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+  }
   return new Date(dateStr).toLocaleDateString("en-US", {
     year: "numeric",
     month: "2-digit",
@@ -106,6 +219,107 @@ function formatDateTime(dateStr) {
   });
 }
 
+function formatWeekday(dateStr) {
+  if (!dateStr) return "-";
+  return new Date(`${dateStr}T00:00:00`).toLocaleDateString("en-US", {
+    weekday: "long"
+  });
+}
+
+function updateDateDisplay(input, output) {
+  if (!input || !output) return;
+  output.textContent = input.value ? formatDate(input.value) : "MM/DD/YYYY";
+}
+
+function syncAllDateDisplays() {
+  updateDateDisplay(checkInDateInput, checkInDateDisplay);
+  updateDateDisplay(checkOutDateInput, checkOutDateDisplay);
+  updateDateDisplay(overrideRateDate, overrideRateDateDisplay);
+  updateDateDisplay(editCheckInDate, editCheckInDateDisplay);
+  updateDateDisplay(editCheckOutDate, editCheckOutDateDisplay);
+  updateDateDisplay(extendCheckOutDateInput, extendCheckOutDateDisplay);
+}
+
+function syncDateMinimums() {
+  if (checkInDateInput) checkInDateInput.min = "";
+  if (checkOutDateInput) checkOutDateInput.min = checkInDateInput?.value || "";
+  if (overrideRateDate) overrideRateDate.min = "";
+  if (editCheckInDate && !editCheckInDate.disabled) editCheckInDate.min = "";
+  if (editCheckOutDate) editCheckOutDate.min = editCheckInDate?.value || "";
+  if (extendCheckOutDateInput) {
+    const booking = getBookingById(extendBookingIdInput?.value);
+    extendCheckOutDateInput.min = booking?.check_out_date || "";
+  }
+}
+
+function toCurrency(value) {
+  return `$${Number(value || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+}
+
+function nightsBetween(checkIn, checkOut) {
+  const start = new Date(`${checkIn}T00:00:00`);
+  const end = new Date(`${checkOut}T00:00:00`);
+  return Math.max(Math.round((end - start) / 86400000), 1);
+}
+
+function buildStayDates(checkIn, checkOut) {
+  const days = [];
+  const cursor = new Date(`${checkIn}T00:00:00`);
+  const end = new Date(`${checkOut}T00:00:00`);
+  while (cursor < end) {
+    days.push(cursor.toISOString().slice(0, 10));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days.length ? days : [checkIn];
+}
+
+function getBookingById(bookingId) {
+  return state.bookings.find((booking) => booking.id === Number(bookingId));
+}
+
+function getPaymentsForBooking(bookingId) {
+  return state.payments
+    .filter((payment) => payment.booking_id === Number(bookingId))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+}
+
+function getBookingPaymentSummary(bookingId) {
+  const payments = getPaymentsForBooking(bookingId);
+  const total = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  return {
+    total,
+    count: payments.length,
+    lastMethod: payments[0]?.method || "-"
+  };
+}
+
+function getReservationStage(booking) {
+  const today = getTodayIso();
+  if (booking.status === "Checked-out") {
+    return { label: "Checked-out", className: "status-out", canCheckIn: false, canCheckOut: false };
+  }
+  if (booking.status === "Checked-in" && booking.check_out_date === today && !booking.checked_out_at) {
+    return { label: "Departing", className: "status-in", canCheckIn: false, canCheckOut: true };
+  }
+  if (booking.status === "Checked-in" && booking.check_in_date < today && !booking.checked_out_at) {
+    return { label: "Stayover", className: "status-in", canCheckIn: false, canCheckOut: true };
+  }
+  if (booking.status === "Checked-in") {
+    return { label: "In-House", className: "status-in", canCheckIn: false, canCheckOut: true };
+  }
+  if (booking.status === "Reserved" && booking.check_in_date === today) {
+    return { label: "Arriving", className: "status-reserved", canCheckIn: true, canCheckOut: false };
+  }
+  return { label: "Reserved", className: "status-reserved", canCheckIn: false, canCheckOut: false };
+}
+
+function renderRoomNumberOptions() {
+  if (!roomNumberOptions) return;
+  roomNumberOptions.innerHTML = ROOM_NUMBERS.map((roomNo) => `<option value="${roomNo}"></option>`).join("");
+}
 
 function showFlash(message, type = "success") {
   const target = loginView.classList.contains("hidden") ? flashMessage : loginFlash;
@@ -126,11 +340,18 @@ function clearFlash() {
 
 function setActivePage(page) {
   state.activePage = page;
-  if (operationsPage) operationsPage.classList.toggle("hidden", page !== "operations");
-  if (bookingsPage) bookingsPage.classList.toggle("hidden", page !== "bookings");
-  if (reservationPage) reservationPage.classList.toggle("hidden", page !== "reservation");
-  if (navOpsBtn) navOpsBtn.classList.toggle("active-tab", page === "operations");
-  if (navBookingsBtn) navBookingsBtn.classList.toggle("active-tab", page === "bookings");
+  operationsPage?.classList.toggle("hidden", page !== "operations");
+  bookingsPage?.classList.toggle("hidden", page !== "bookings");
+  reservationPage?.classList.toggle("hidden", page !== "reservation");
+  wizardPage?.classList.toggle("hidden", page !== "wizard");
+  navOpsBtn?.classList.toggle("active-tab", page === "operations");
+  navBookingsBtn?.classList.toggle("active-tab", page === "bookings");
+}
+
+function setWizardStep(step) {
+  state.wizardStep = step;
+  wizardStepOne?.classList.toggle("hidden", step !== 1);
+  wizardStepTwo?.classList.toggle("hidden", step !== 2);
 }
 
 async function api(path, options = {}) {
@@ -143,13 +364,13 @@ async function api(path, options = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = data.error || `Request failed with status ${response.status}`;
-    throw new Error(message);
+    throw new Error(data.error || `Request failed with status ${response.status}`);
   }
   return data;
 }
 
 function renderStats() {
+  if (!statsGrid) return;
   statsGrid.innerHTML = `
     <article class="stat-card ${state.bookingFilter === "all" ? "active-stat" : ""}" data-filter="all">
       <p>Total Bookings</p>
@@ -163,10 +384,6 @@ function renderStats() {
       <p>Checked-out</p>
       <h4>${state.stats.checkedOut}</h4>
     </article>
-    <article class="stat-card ${state.bookingFilter === "all" ? "active-stat" : ""}" data-filter="all">
-      <p>Revenue (USD)</p>
-      <h4>$ ${Number(state.stats.totalRevenue).toLocaleString("en-US")}</h4>
-    </article>
     <article class="stat-card ${state.bookingFilter === "arrivals" ? "active-stat" : ""}" data-filter="arrivals">
       <p>Arrivals Today</p>
       <h4>${state.stats.arrivalsToday}</h4>
@@ -176,8 +393,12 @@ function renderStats() {
       <h4>${state.stats.stayoversToday}</h4>
     </article>
     <article class="stat-card ${state.bookingFilter === "departures" ? "active-stat" : ""}" data-filter="departures">
-      <p>Departures (Checked-out)</p>
+      <p>Departures Today</p>
       <h4>${state.stats.departuresToday}</h4>
+    </article>
+    <article class="stat-card">
+      <p>Revenue (USD)</p>
+      <h4>${toCurrency(state.stats.totalRevenue)}</h4>
     </article>
   `;
 }
@@ -185,72 +406,354 @@ function renderStats() {
 function renderMonthly() {
   if (!monthlyGrid) return;
   monthlyGrid.innerHTML = `
-    <article class="stat-card">
-      <p>Bookings Created</p>
-      <h4>${state.monthly.bookingsCreated}</h4>
+    <article class="stat-card"><p>Bookings Created</p><h4>${state.monthly.bookingsCreated}</h4></article>
+    <article class="stat-card"><p>Check-ins (Month)</p><h4>${state.monthly.checkIns}</h4></article>
+    <article class="stat-card"><p>Departures (Month)</p><h4>${state.monthly.departures}</h4></article>
+    <article class="stat-card"><p>Payments Recorded</p><h4>${state.monthly.paymentsCount}</h4></article>
+    <article class="stat-card"><p>Revenue (USD)</p><h4>${toCurrency(state.monthly.revenue)}</h4></article>
+  `;
+}
+
+function getRateForDateAndRoom(dateValue, roomType) {
+  const override = state.roomRates.overrides.find((rate) => rate.date === dateValue && rate.roomType === roomType);
+  if (override) {
+    return Number(override.nightlyRate || 0);
+  }
+  return Number(state.roomRates.defaults[roomType] || 0);
+}
+
+function getMonthRange(monthValue) {
+  const [year, month] = monthValue.split("-").map(Number);
+  const first = new Date(year, month - 1, 1);
+  const last = new Date(year, month, 0);
+  return {
+    start: first.toISOString().slice(0, 10),
+    end: last.toISOString().slice(0, 10)
+  };
+}
+
+function renderTodayRates() {
+  if (!todayRateCards) return;
+  const today = getTodayIso();
+  const roomTypes = ["King Size", "Two Beds", "Handicapped 1", "Handicapped 2"];
+  todayRateCards.innerHTML = roomTypes.map((roomType) => `
+    <div class="rate-chip">
+      <span>${roomType}</span>
+      <strong>${toCurrency(getRateForDateAndRoom(today, roomType))}</strong>
+    </div>
+  `).join("");
+}
+
+function renderRevenueCards() {
+  if (!revenueCards) return;
+  const today = getTodayIso();
+  const todayRevenue = state.payments
+    .filter((payment) => String(payment.created_at || "").slice(0, 10) === today)
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  revenueCards.innerHTML = `
+    <article class="revenue-card">
+      <span>Revenue Today</span>
+      <strong>${toCurrency(todayRevenue)}</strong>
     </article>
-    <article class="stat-card">
-      <p>Check-ins (Month)</p>
-      <h4>${state.monthly.checkIns}</h4>
+    <article class="revenue-card">
+      <span>Revenue This Month</span>
+      <strong>${toCurrency(state.monthly.revenue || 0)}</strong>
     </article>
-    <article class="stat-card">
-      <p>Departures (Month)</p>
-      <h4>${state.monthly.departures}</h4>
-    </article>
-    <article class="stat-card">
-      <p>Payments Recorded</p>
-      <h4>${state.monthly.paymentsCount}</h4>
-    </article>
-    <article class="stat-card">
-      <p>Revenue (USD)</p>
-      <h4>$ ${Number(state.monthly.revenue).toLocaleString("en-US")}</h4>
+    <article class="revenue-card">
+      <span>Reservations This Month</span>
+      <strong>${state.monthly.bookingsCreated || 0}</strong>
     </article>
   `;
 }
 
+function renderRateCalendar() {
+  if (!rateCalendarGrid) return;
+  const todayIso = getTodayIso();
+  const monthValue = monthInput?.value || getCurrentMonthValue();
+  const roomTypes = ["King Size", "Two Beds", "Handicapped 1", "Handicapped 2"];
+  const [year, month] = monthValue.split("-").map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const dates = Array.from({ length: daysInMonth }, (_, index) => {
+    const next = new Date(year, month - 1, index + 1);
+    return next.toISOString().slice(0, 10);
+  });
+
+  rateCalendarGrid.innerHTML = dates.map((dateValue) => {
+    const isToday = dateValue === todayIso;
+    return `
+      <section class="calendar-day ${isToday ? "calendar-day-today" : ""}">
+        <div class="calendar-day-head">
+          <strong>${formatWeekday(dateValue)}</strong>
+          <span>${formatDate(dateValue)}</span>
+        </div>
+        <div class="calendar-day-prices">
+          ${roomTypes.map((roomType) => `
+            <div class="calendar-price-row">
+              <span>${roomType}</span>
+              <strong>${toCurrency(getRateForDateAndRoom(dateValue, roomType))}</strong>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    `;
+  }).join("");
+}
+
+function openRateCalendar() {
+  renderRateCalendar();
+  rateCalendarModal?.classList.remove("hidden");
+}
+
+function closeRateCalendar() {
+  rateCalendarModal?.classList.add("hidden");
+}
+
+function printMonthlyReport() {
+  const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
+  const monthValue = monthInput?.value || getCurrentMonthValue();
+  const monthLabel = new Date(`${monthValue}-01T00:00:00`).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric"
+  });
+  const { start, end } = getMonthRange(monthValue);
+  const monthBookings = state.bookings.filter((booking) => booking.check_in_date >= start && booking.check_in_date <= end);
+  const today = getTodayIso();
+  const roomSummary = {
+    available: Number(availableRoomsCount?.textContent || 0),
+    vacantClean: Number(vacantCleanCount?.textContent || 0),
+    vacantDirty: Number(vacantDirtyCount?.textContent || 0),
+    occupiedClean: Number(occupiedCleanCount?.textContent || 0),
+    occupiedDirty: Number(occupiedDirtyCount?.textContent || 0)
+  };
+
+  const bookingRows = monthBookings.length
+    ? monthBookings.map((booking) => `
+      <tr>
+        <td>#${booking.id}</td>
+        <td>${booking.guest_name}</td>
+        <td>${formatDate(booking.check_in_date)}</td>
+        <td>${formatDate(booking.check_out_date)}</td>
+        <td>${booking.status}</td>
+        <td>${toCurrency(booking.room_total)}</td>
+      </tr>
+    `).join("")
+    : '<tr><td colspan="6">No reservations for this month.</td></tr>';
+
+  const content = `
+    <!DOCTYPE html>
+    <html lang="en-US">
+    <head>
+      <meta charset="UTF-8" />
+      <title>${hotelName} Monthly Report - ${monthLabel}</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 24px; color: #111827; }
+        h1, h2 { margin: 0 0 12px; }
+        .meta, .summary-grid { margin-bottom: 18px; }
+        .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .summary-card { border: 1px solid #d1d5db; border-radius: 10px; padding: 12px; }
+        .summary-card span { display: block; color: #6b7280; font-size: 13px; margin-bottom: 6px; }
+        .summary-card strong { font-size: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; font-size: 13px; }
+        th { background: #f3f4f6; }
+      </style>
+    </head>
+    <body>
+      <h1>${hotelName}</h1>
+      <div class="meta">
+        <p><strong>Monthly Report:</strong> ${monthLabel}</p>
+        <p><strong>Printed On:</strong> ${formatDateTime(new Date().toISOString())}</p>
+        <p><strong>Today:</strong> ${formatDate(today)}</p>
+      </div>
+      <div class="summary-grid">
+        <div class="summary-card"><span>Reservations Created</span><strong>${state.monthly.bookingsCreated || 0}</strong></div>
+        <div class="summary-card"><span>Revenue</span><strong>${toCurrency(state.monthly.revenue || 0)}</strong></div>
+        <div class="summary-card"><span>Payments Recorded</span><strong>${state.monthly.paymentsCount || 0}</strong></div>
+        <div class="summary-card"><span>Check-ins</span><strong>${state.monthly.checkIns || 0}</strong></div>
+        <div class="summary-card"><span>Departures</span><strong>${state.monthly.departures || 0}</strong></div>
+        <div class="summary-card"><span>Available Rooms Today</span><strong>${roomSummary.available}</strong></div>
+      </div>
+      <h2>Room Status Today</h2>
+      <div class="summary-grid">
+        <div class="summary-card"><span>Vacant Clean</span><strong>${roomSummary.vacantClean}</strong></div>
+        <div class="summary-card"><span>Vacant Dirty</span><strong>${roomSummary.vacantDirty}</strong></div>
+        <div class="summary-card"><span>Occupied Clean</span><strong>${roomSummary.occupiedClean}</strong></div>
+        <div class="summary-card"><span>Occupied Dirty</span><strong>${roomSummary.occupiedDirty}</strong></div>
+      </div>
+      <h2>Reservations This Month</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Guest</th>
+            <th>Check-in</th>
+            <th>Check-out</th>
+            <th>Status</th>
+            <th>Room Total</th>
+          </tr>
+        </thead>
+        <tbody>${bookingRows}</tbody>
+      </table>
+      <script>window.onload = function(){ window.print(); };</script>
+    </body>
+    </html>
+  `;
+
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) {
+    showFlash("Please allow pop-ups to print the monthly report.", "error");
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(content);
+  printWindow.document.close();
+}
+
+async function loadRoomRates(monthValue) {
+  const result = await api(`/api/rates?month=${encodeURIComponent(monthValue)}`);
+  state.roomRates.month = result.month;
+  state.roomRates.defaults = {};
+  state.roomRates.overrides = result.rates.map((rate) => ({
+    date: rate.rate_date,
+    roomType: rate.room_type,
+    nightlyRate: Number(rate.nightly_rate || 0)
+  }));
+  for (const item of result.defaults || []) {
+    state.roomRates.defaults[item.room_type] = Number(item.nightly_rate || 0);
+  }
+  renderRatesEditor();
+}
+
+function renderRatesEditor() {
+  if (!ratesTableBody) return;
+  defaultRateKingSize.value = state.roomRates.defaults["King Size"] ?? "";
+  defaultRateTwoBeds.value = state.roomRates.defaults["Two Beds"] ?? "";
+  defaultRateHandicapped1.value = state.roomRates.defaults["Handicapped 1"] ?? "";
+  defaultRateHandicapped2.value = state.roomRates.defaults["Handicapped 2"] ?? "";
+
+  const rows = state.roomRates.overrides
+    .sort((a, b) => (a.date === b.date ? a.roomType.localeCompare(b.roomType) : a.date.localeCompare(b.date)));
+
+  if (!rows.length) {
+    ratesTableBody.innerHTML = '<tr><td colspan="3" class="empty">No special date overrides for this month.</td></tr>';
+    return;
+  }
+
+  ratesTableBody.innerHTML = rows.map((rate) => `
+    <tr>
+      <td>${formatDate(rate.date)}</td>
+      <td>${rate.roomType}</td>
+      <td>${toCurrency(rate.nightlyRate)}</td>
+    </tr>
+  `).join("");
+}
+
+function getRoomRate(dateValue, roomType) {
+  if (!dateValue || !roomType) return 0;
+  const override = state.roomRates.overrides.find((rate) => rate.date === dateValue && rate.roomType === roomType);
+  if (override) return Number(override.nightlyRate || 0);
+  return Number(state.roomRates.defaults[roomType] || 0);
+}
+
+function autofillNightlyRate() {
+  const roomType = document.getElementById("roomType")?.value;
+  const checkInDate = document.getElementById("checkInDate")?.value;
+  const nightlyRateInput = document.getElementById("nightlyRate");
+  if (!nightlyRateInput || !roomType || !checkInDate) return;
+
+  const selectedMonth = checkInDate.slice(0, 7);
+  const applyKnownRate = () => {
+    const rate = getRoomRate(checkInDate, roomType);
+    if (rate > 0) {
+      nightlyRateInput.value = String(rate);
+    }
+  };
+
+  if (selectedMonth && state.roomRates.month !== selectedMonth) {
+    loadRoomRates(selectedMonth)
+      .then(applyKnownRate)
+      .catch(() => {});
+    return;
+  }
+
+  applyKnownRate();
+}
+
+async function loadHotels() {
+  if (state.currentUser?.role !== "admin") return;
+  state.hotels = await api("/api/hotels");
+  renderHotelOptions();
+}
+
+function renderHotelOptions() {
+  if (state.currentUser?.role !== "admin") return;
+  const options = state.hotels.map((hotel) => `
+    <option value="${hotel.id}" ${Number(state.currentUser.hotelId) === Number(hotel.id) ? "selected" : ""}>${hotel.name}</option>
+  `).join("");
+  if (adminHotelSelect) {
+    adminHotelSelect.innerHTML = options;
+  }
+  if (staffHotelSelect) {
+    staffHotelSelect.innerHTML = `<option value="">Select hotel</option>${options}`;
+  }
+}
+
+function updateHotelBranding() {
+  const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
+  if (heroHotelText) {
+    heroHotelText.textContent = `Elegant hotel control panel for ${hotelName} check-in, check-out, billing and daily operations.`;
+  }
+  if (activeHotelText) {
+    activeHotelText.textContent = hotelName;
+  }
+}
+
 function renderOperationsWidgets() {
-  const today = new Date().toISOString().slice(0, 10);
-  const arriving = state.bookings.filter(
-    (b) => b.check_in_date === today && b.status !== "Checked-out"
-  ).length;
+  const today = getTodayIso();
+  const arriving = state.bookings.filter((b) => b.check_in_date === today && b.status === "Reserved").length;
   const departing = state.bookings.filter(
-    (b) => b.check_out_date === today && b.status !== "Checked-out"
+    (b) => b.status === "Checked-in" && b.check_out_date === today && !b.checked_out_at
   ).length;
   const stayovers = state.bookings.filter(
-    (b) => b.status === "Checked-in" && b.check_in_date < today && b.check_out_date > today
+    (b) => b.status === "Checked-in" && b.check_in_date <= today && b.check_out_date > today && !b.checked_out_at
   ).length;
-
   const occupiedClean = state.bookings.filter((b) => b.status === "Checked-in").length;
-  const occupiedDirty = state.bookings.filter(
-    (b) => b.status === "Checked-out" && b.check_out_date === today
-  ).length;
+  const occupiedDirty = state.bookings.filter((b) => String(b.checked_out_at || "").slice(0, 10) === today).length;
   const vacantDirty = 0;
   const vacantClean = Math.max(HOTEL_TOTAL_ROOMS - occupiedClean - occupiedDirty - vacantDirty, 0);
+  const availableRooms = vacantClean + vacantDirty;
 
-  if (arrivingCount) arrivingCount.textContent = String(arriving);
-  if (departingCount) departingCount.textContent = String(departing);
-  if (stayoversCount) stayoversCount.textContent = String(stayovers);
-  if (vacantCleanCount) vacantCleanCount.textContent = String(vacantClean);
-  if (vacantDirtyCount) vacantDirtyCount.textContent = String(vacantDirty);
-  if (occupiedCleanCount) occupiedCleanCount.textContent = String(occupiedClean);
-  if (occupiedDirtyCount) occupiedDirtyCount.textContent = String(occupiedDirty);
+  arrivingCount.textContent = String(arriving);
+  departingCount.textContent = String(departing);
+  stayoversCount.textContent = String(stayovers);
+  vacantCleanCount.textContent = String(vacantClean);
+  vacantDirtyCount.textContent = String(vacantDirty);
+  occupiedCleanCount.textContent = String(occupiedClean);
+  occupiedDirtyCount.textContent = String(occupiedDirty);
+  if (availableRoomsCount) {
+    availableRoomsCount.textContent = String(availableRooms);
+  }
+  renderTodayRates();
+  renderRevenueCards();
 }
 
 function getFilteredBookings() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayIso();
   switch (state.bookingFilter) {
     case "checked-in":
       return state.bookings.filter((b) => b.status === "Checked-in");
     case "checked-out":
       return state.bookings.filter((b) => b.status === "Checked-out");
     case "arrivals":
-      return state.bookings.filter((b) => b.check_in_date === today && b.status === "Checked-in");
+      return state.bookings.filter((b) => b.check_in_date === today && b.status === "Reserved");
     case "stayovers":
       return state.bookings.filter(
-        (b) => b.status === "Checked-in" && b.check_in_date < today && b.check_out_date > today
+        (b) => b.status === "Checked-in" && b.check_in_date <= today && b.check_out_date > today && !b.checked_out_at
       );
     case "departures":
-      return state.bookings.filter((b) => b.status === "Checked-out");
+      return state.bookings.filter(
+        (b) => b.status === "Checked-in" && b.check_out_date === today && !b.checked_out_at
+      );
     default:
       return state.bookings;
   }
@@ -258,177 +761,117 @@ function getFilteredBookings() {
 
 function renderDrilldown() {
   if (!drilldownPanel || !drilldownTableBody) return;
-  const today = new Date().toISOString().slice(0, 10);
-  let rows = [];
-  let title = "Detail View";
-  let hint = "Bookings matching selected tile.";
-
-  if (state.bookingFilter === "arrivals") {
-    title = "Arrivals Today";
-    hint = "Rooms expected to arrive today.";
-    rows = state.bookings.filter((b) => b.check_in_date === today);
-  } else if (state.bookingFilter === "stayovers") {
-    title = "Active Stayovers";
-    hint = "Guests currently staying over (active days).";
-    rows = state.bookings.filter(
-      (b) => b.status === "Checked-in" && b.check_in_date < today && b.check_out_date > today
-    );
-  } else if (state.bookingFilter === "departures") {
-    title = "Checkout Rooms & Arrivals Today";
-    hint = "Combined list for today's departures and arrivals.";
-    const departures = state.bookings
-      .filter((b) => b.check_out_date === today && b.status !== "Checked-out")
-      .map((b) => ({ ...b, _tag: "Checkout" }));
-    const arrivals = state.bookings
-      .filter((b) => b.check_in_date === today && b.status !== "Checked-out")
-      .map((b) => ({ ...b, _tag: "Arrival" }));
-    rows = [...departures, ...arrivals];
-  } else if (state.bookingFilter === "checked-in") {
-    title = "Checked-in Rooms";
-    rows = state.bookings.filter((b) => b.status === "Checked-in");
-  } else if (state.bookingFilter === "checked-out") {
-    title = "Checked-out Rooms";
-    rows = state.bookings.filter((b) => b.status === "Checked-out");
-  } else {
+  if (state.bookingFilter === "all") {
     drilldownPanel.classList.add("hidden");
     return;
   }
-
+  const rows = getFilteredBookings();
+  const labels = {
+    "checked-in": ["Checked-in Rooms", "Guests currently in-house."],
+    "checked-out": ["Checked-out Rooms", "Completed departures."],
+    arrivals: ["Arrivals Today", "Reservations scheduled to arrive today."],
+    stayovers: ["Stayovers Today", "Guests who are currently in-house and not due to check out today."],
+    departures: ["Departures Today", "Guests who are due to check out today."]
+  };
+  const [title, hint] = labels[state.bookingFilter] || ["Detail View", "Bookings matching the selected tile."];
   drilldownPanel.classList.remove("hidden");
-  if (drilldownTitle) drilldownTitle.textContent = title;
-  if (drilldownHint) drilldownHint.textContent = hint;
+  drilldownTitle.textContent = title;
+  drilldownHint.textContent = hint;
 
   if (!rows.length) {
-    drilldownTableBody.innerHTML = `<tr><td colspan="6" class="empty">No records found.</td></tr>`;
+    drilldownTableBody.innerHTML = '<tr><td colspan="6" class="empty">No records found.</td></tr>';
     return;
   }
-
-  drilldownTableBody.innerHTML = rows
-    .map((b) => `
-      <tr>
-        <td>${b.id}</td>
-        <td>${b.guest_name}${b._tag ? ` (${b._tag})` : ""}</td>
-        <td>${b.room_type} (${b.room_no})</td>
-        <td>${formatDate(b.check_in_date)}</td>
-        <td>${formatDate(b.check_out_date)}</td>
-        <td>${b.status}</td>
-      </tr>
-    `)
-    .join("");
+  drilldownTableBody.innerHTML = rows.map((b) => `
+    <tr>
+      <td>${b.id}</td>
+      <td>${b.guest_name}</td>
+      <td>${b.room_type} (${b.room_no})</td>
+      <td>${formatDate(b.check_in_date)}</td>
+      <td>${formatDate(b.check_out_date)}</td>
+      <td>${b.status}</td>
+    </tr>
+  `).join("");
 }
 
 function renderBookings() {
   const filteredBookings = getFilteredBookings();
   if (!filteredBookings.length) {
-    const message = state.bookingFilter === "all"
-      ? "No bookings available."
-      : "No bookings found for selected filter.";
-    bookingTableBody.innerHTML = `<tr><td colspan="8" class="empty">${message}</td></tr>`;
-    if (bookingSummary) {
-      bookingSummary.textContent = message;
-    }
-    if (clearFilterBtn) {
-      clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
-    }
+    bookingTableBody.innerHTML = '<tr><td colspan="10" class="empty">No bookings found.</td></tr>';
+    bookingSummary.textContent = "No bookings found.";
+    clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
     return;
   }
 
-  const rolePermissions = permissionMap[state.currentUser.role];
-  const paymentSummaryByBooking = state.payments.reduce((acc, payment) => {
-    const id = payment.booking_id;
-    if (!acc[id]) {
-      acc[id] = { total: 0, count: 0, lastMethod: "", addonCount: 0 };
+  bookingTableBody.innerHTML = filteredBookings.map((booking) => {
+    const statusClass = booking.status === "Checked-in"
+      ? "status-in"
+      : booking.status === "Checked-out"
+        ? "status-out"
+        : "status-reserved";
+    const paymentSummary = getBookingPaymentSummary(booking.id);
+    const actions = [];
+    actions.push(`<button class="btn btn-small btn-secondary open-btn" data-id="${booking.id}">Open</button>`);
+    if (booking.status === "Reserved") {
+      actions.push(`<button class="btn btn-small checkin-btn" data-id="${booking.id}">Check In</button>`);
     }
-    acc[id].total += Number(payment.amount || 0);
-    acc[id].count += 1;
-    acc[id].lastMethod = payment.method || "";
-    if (payment.addon && payment.addon !== "None") {
-      acc[id].addonCount += 1;
+    if (booking.status === "Checked-in") {
+      actions.push(`<button class="btn btn-small checkout-btn" data-id="${booking.id}">Check Out</button>`);
+      actions.push(`<button class="btn btn-small btn-secondary editstay-btn" data-id="${booking.id}">Edit Stay</button>`);
     }
-    return acc;
-  }, {});
+    if (booking.status === "Checked-in" || booking.status === "Checked-out") {
+      actions.push(`<button class="btn btn-small btn-secondary print-btn" data-id="${booking.id}">Print</button>`);
+    }
 
-  bookingTableBody.innerHTML = filteredBookings
-    .map((booking) => {
-      const statusClass = booking.status === "Checked-in"
-        ? "status-in"
-        : booking.status === "Checked-out"
-          ? "status-out"
-          : "status-reserved";
+    return `
+      <tr>
+        <td>${booking.id}</td>
+        <td>${booking.guest_name}</td>
+        <td>${booking.room_type} (${booking.room_no})</td>
+        <td>${booking.occupant_count}</td>
+        <td>${toCurrency(booking.nightly_rate)}</td>
+        <td>${formatDate(booking.check_in_date)}</td>
+        <td>${formatDate(booking.check_out_date)}</td>
+        <td><span class="status-badge ${statusClass}">${booking.status}</span></td>
+        <td>
+          <div class="payment-merged">
+            <strong>${toCurrency(paymentSummary.total)}</strong>
+            <span>Balance: ${toCurrency(booking.estimated_balance)}</span>
+            <span>${paymentSummary.count} payment(s)</span>
+          </div>
+        </td>
+        <td><div class="actions">${actions.join("")}</div></td>
+      </tr>
+    `;
+  }).join("");
 
-      const buttons = [];
-      buttons.push(`<button class="btn btn-small btn-secondary open-btn" data-id="${booking.id}">Open</button>`);
-      if (booking.status !== "Checked-out" && rolePermissions.canCheckOut) {
-        buttons.push(`<button class="btn btn-small checkin-btn" data-id="${booking.id}">Mark Check-in</button>`);
-        buttons.push(`<button class="btn btn-small checkout-btn" data-id="${booking.id}">Mark Check-out</button>`);
-      }
-      if (booking.status === "Checked-in") {
-        buttons.push(`<button class="btn btn-small btn-secondary editstay-btn" data-id="${booking.id}">Edit Stay</button>`);
-      }
-      if (booking.status === "Checked-in" || booking.status === "Checked-out") {
-        buttons.push(`<button class="btn btn-small btn-secondary print-btn" data-id="${booking.id}">Print</button>`);
-      }
-      const actions = buttons.length ? `<div class="actions">${buttons.join("")}</div>` : "View Only";
-
-      const paymentSummary = paymentSummaryByBooking[booking.id];
-      const paymentCell = paymentSummary
-        ? `<div class="payment-merged">
-             <strong>$${paymentSummary.total.toLocaleString("en-US")}</strong>
-             <span>${paymentSummary.count} payment(s)</span>
-             <span>Last: ${paymentSummary.lastMethod}</span>
-             <span>Add-ons: ${paymentSummary.addonCount}</span>
-           </div>`
-        : `<span class="muted">No payment</span>`;
-
-      return `
-        <tr data-id="${booking.id}">
-          <td>${booking.id}</td>
-          <td>${booking.guest_name}</td>
-          <td>${booking.room_type} (${booking.room_no})</td>
-          <td>${formatDate(booking.check_in_date)}</td>
-          <td>${formatDate(booking.check_out_date)}</td>
-          <td><span class="status-badge ${statusClass}">${booking.status}</span></td>
-          <td>${paymentCell}</td>
-          <td>${actions}</td>
-        </tr>
-      `;
-    })
-    .join("");
-
-  if (bookingSummary) {
-    bookingSummary.textContent = `Showing ${filteredBookings.length} booking(s).`;
-  }
-  if (clearFilterBtn) {
-    clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
-  }
+  bookingSummary.textContent = `Showing ${filteredBookings.length} booking(s).`;
+  clearFilterBtn.classList.toggle("hidden", state.bookingFilter === "all");
 }
 
-function selectBookingForPayment(bookingId) {
-  const booking = state.bookings.find((b) => b.id === bookingId);
-  if (!booking) {
-    showFlash("Booking not found.", "error");
-    return;
-  }
-  if (selectedBookingIdInput) {
-    selectedBookingIdInput.value = String(booking.id);
-  }
-  if (selectedBookingLabelInput) {
-    selectedBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
-  }
+function setReservationSelection(booking) {
   state.selectedReservationId = booking.id;
-  setActivePage("reservation");
-  renderReservationDetail();
+  selectedBookingIdInput.value = String(booking.id);
+  selectedBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
+  extendBookingIdInput.value = String(booking.id);
+  extendBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
+}
+
+function renderWizardSummary() {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking || !wizardBookingSummary) return;
+  wizardBookingSummary.innerHTML = `
+    <p><strong>Reservation:</strong> #${booking.id} - ${booking.guest_name}</p>
+    <p><strong>Stay:</strong> ${formatDate(booking.check_in_date)} to ${formatDate(booking.check_out_date)}</p>
+    <p><strong>Room:</strong> ${booking.room_type} (${booking.room_no})</p>
+    <p><strong>Occupants:</strong> ${booking.occupant_count}</p>
+    <p><strong>Room Total:</strong> ${toCurrency(booking.room_total)}</p>
+    <p><strong>Current Balance:</strong> ${toCurrency(booking.estimated_balance)}</p>
+  `;
 }
 
 function renderReservationDetail() {
-  if (!reservationDetailPanel || !reservationDetailMeta || !reservationPaymentList || !reservationDetailHeader) return;
-  const bookingId = Number(state.selectedReservationId || 0);
-  if (!bookingId) {
-    reservationDetailPanel.classList.add("hidden");
-    return;
-  }
-
-  const booking = state.bookings.find((b) => b.id === bookingId);
+  const booking = getBookingById(state.selectedReservationId);
   if (!booking) {
     reservationDetailPanel.classList.add("hidden");
     return;
@@ -436,132 +879,380 @@ function renderReservationDetail() {
 
   reservationDetailPanel.classList.remove("hidden");
   reservationDetailHeader.textContent = `Reservation #${booking.id} - ${booking.guest_name}`;
+  if (guestProfileName) {
+    guestProfileName.textContent = booking.guest_name;
+  }
   reservationDetailMeta.innerHTML = `
-    <p><strong>Room:</strong> ${booking.room_type} (${booking.room_no})</p>
-    <p><strong>Stay:</strong> ${formatDate(booking.check_in_date)} to ${formatDate(booking.check_out_date)}</p>
+    <p><strong>Phone:</strong> ${booking.guest_phone}</p>
+    <p><strong>Guest Name:</strong> ${booking.guest_name}</p>
+    <p><strong>Address:</strong> ${booking.guest_address || "-"}</p>
+    <p><strong>Document ID:</strong> ${booking.document_id_type ? `${booking.document_id_type}${booking.document_id_number ? ` - ${booking.document_id_number}` : ""}` : (booking.document_id_number || "-")}</p>
+    <p><strong>Market Source:</strong> ${booking.market_source || "-"}</p>
+    <p><strong>Occupants:</strong> ${booking.occupant_count}</p>
     <p><strong>Status:</strong> ${booking.status}</p>
+    <p><strong>Hotel:</strong> ${state.currentUser?.hotelName || "Wingate Kansas City"}</p>
   `;
 
-  const payments = state.payments
-    .filter((p) => p.booking_id === booking.id)
-    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-  if (!payments.length) {
-    reservationPaymentList.innerHTML = `<li class="empty">No payments recorded for this reservation.</li>`;
-    return;
+  const paymentSummary = getBookingPaymentSummary(booking.id);
+  const reservationStage = getReservationStage(booking);
+  if (reservationStatusBadge) {
+    reservationStatusBadge.textContent = reservationStage.label;
+    reservationStatusBadge.className = `status-badge ${reservationStage.className}`;
   }
-  reservationPaymentList.innerHTML = payments
-    .map((p) => `<li><strong>$${Number(p.amount).toLocaleString("en-US")}</strong> | ${p.method} | Add-on: ${p.addon} | ${formatDateTime(p.created_at)}</li>`)
-    .join("");
-}
+  reservationTopCheckInBtn?.classList.toggle("hidden", !reservationStage.canCheckIn);
+  reservationTopCheckOutBtn?.classList.toggle("hidden", !reservationStage.canCheckOut);
+  reservationTopPrintBtn?.classList.remove("hidden");
+  reservationReceiptSummary.innerHTML = `
+    <div class="info-card"><strong>Room Total</strong><span>${toCurrency(booking.room_total)}</span></div>
+    <div class="info-card"><strong>Taxes</strong><span>${toCurrency(booking.tax_total)}</span></div>
+    <div class="info-card"><strong>Reservation Total</strong><span>${toCurrency(booking.reservation_total)}</span></div>
+    <div class="info-card"><strong>Estimated Remaining Balance</strong><span>${toCurrency(booking.estimated_balance)}</span></div>
+  `;
 
-function selectBookingForExtend(bookingId) {
-  const booking = state.bookings.find((b) => b.id === bookingId);
-  if (!booking) {
-    showFlash("Booking not found.", "error");
-    return;
+  if (reservationTaxesList) {
+    reservationTaxesList.innerHTML = (booking.taxes?.length
+      ? booking.taxes.map((tax) => `
+        <label class="tax-row">
+          <span class="tax-meta">
+            <input type="checkbox" class="tax-toggle" data-tax-id="${tax.id}" ${tax.enabled ? "checked" : ""} />
+            <span>
+              <strong>${tax.name} ${tax.tax_type === "percent" ? `${tax.rate.toFixed(2)}%` : toCurrency(tax.rate)}</strong>
+              <small>${tax.level} (${tax.code})</small>
+            </span>
+          </span>
+          <strong>${toCurrency(tax.applied_amount)}</strong>
+        </label>
+      `).join("")
+      : '<p class="muted">No taxes configured for this hotel.</p>');
   }
-  if (booking.status !== "Checked-in") {
-    showFlash("Only checked-in reservations can be edited.", "error");
-    return;
+
+  if (stayInfoBox) {
+    stayInfoBox.innerHTML = `
+      <p><strong>Arrival Date:</strong> ${formatDate(booking.check_in_date)}</p>
+      <p><strong>Departure Date:</strong> ${formatDate(booking.check_out_date)}</p>
+      <p><strong>Checked In:</strong> ${booking.checked_in_at ? formatDateTime(booking.checked_in_at) : "-"}</p>
+      <p><strong>Checked Out:</strong> ${booking.checked_out_at ? formatDateTime(booking.checked_out_at) : "-"}</p>
+    `;
   }
-  if (extendBookingIdInput) extendBookingIdInput.value = String(booking.id);
-  if (extendBookingLabelInput) {
-    extendBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
+
+  if (roomInfoBox) {
+    roomInfoBox.innerHTML = `
+      <p><strong>Room Number:</strong> ${booking.room_no}</p>
+      <p><strong>Room Type:</strong> ${booking.room_type}</p>
+      <p><strong>Room Code:</strong> ${booking.room_type === "Two Beds" ? "NQQ1" : booking.room_type === "King Size" ? "NKG1" : booking.room_type === "Handicapped 1" ? "NQQ1 ADA" : "NKG1 ADA"}</p>
+    `;
   }
-  if (extendCheckOutDateInput) {
+
+  if (reservationActionPanel) {
+    const canCollectPayment = booking.status === "Reserved";
+    const canCheckInToday = booking.check_in_date === getTodayIso();
+    reservationActionPanel.classList.toggle("hidden", !canCollectPayment);
+    if (canCollectPayment) {
+      reservationActionBookingLabel.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
+      reservationActionAmount.value = Number(booking.estimated_balance || 0) > 0
+        ? String(Number(booking.estimated_balance || 0))
+        : "";
+      reservationActionMethod.value = "";
+      reservationActionAddon.value = "None";
+      reservationActionSummary.innerHTML = `
+        <p><strong>Arrival Date:</strong> ${formatDate(booking.check_in_date)}</p>
+        <p><strong>Room Total:</strong> ${toCurrency(booking.room_total)}</p>
+        <p><strong>Taxes:</strong> ${toCurrency(booking.tax_total)}</p>
+        <p><strong>Reservation Total:</strong> ${toCurrency(booking.reservation_total)}</p>
+        <p><strong>Current Balance:</strong> ${toCurrency(booking.estimated_balance)}</p>
+        <p><strong>Total Paid:</strong> ${toCurrency(paymentSummary.total)}</p>
+      `;
+      reservationActionHint.textContent = canCheckInToday
+        ? "Collect payment for this reservation, then check in the guest."
+        : `This guest can be checked in on ${formatDate(booking.check_in_date)}. You can still collect payment now.`;
+      reservationCheckInBtn.disabled = !canCheckInToday;
+      updateReservationActionPaymentHint();
+    }
+  }
+
+  if (stayEditForm && editCheckInDate && editCheckOutDate) {
+    editCheckInDate.value = booking.check_in_date;
+    editCheckOutDate.value = booking.check_out_date;
+    editCheckInDate.disabled = booking.status === "Checked-in";
+    stayEditForm.classList.add("hidden");
+    syncAllDateDisplays();
+    syncDateMinimums();
+  }
+
+  if (roomEditForm && editRoomType && editRoomNo) {
+    editRoomType.value = booking.room_type;
+    editRoomNo.value = booking.room_no;
+    roomEditForm.classList.add("hidden");
+  }
+
+  if (folioSummaryBox) {
+    folioSummaryBox.innerHTML = `
+      <div class="info-card"><strong>Room Total</strong><span>${toCurrency(booking.room_total)}</span></div>
+      <div class="info-card"><strong>Taxes</strong><span>${toCurrency(booking.tax_total)}</span></div>
+      <div class="info-card"><strong>Reservation Total</strong><span>${toCurrency(booking.reservation_total)}</span></div>
+      <div class="info-card"><strong>Total Paid</strong><span>${toCurrency(paymentSummary.total)}</span></div>
+      <div class="info-card"><strong>Payments</strong><span>${paymentSummary.count}</span></div>
+      <div class="info-card"><strong>Remaining Balance</strong><span>${toCurrency(booking.estimated_balance)}</span></div>
+    `;
+  }
+  if (folioCollectPaymentBtn && folioPaymentForm && folioPaymentAmount && folioPaymentMethod && folioPaymentAddon) {
+    const canPostPayment = booking.status !== "Checked-out";
+    folioCollectPaymentBtn.classList.toggle("hidden", !canPostPayment);
+    folioPaymentForm.classList.add("hidden");
+    folioPaymentAmount.value = Number(booking.estimated_balance || 0) > 0 ? String(Number(booking.estimated_balance || 0)) : "";
+    folioPaymentMethod.value = "";
+    folioPaymentAddon.value = "None";
+    updateFolioPaymentHint();
+  }
+
+  const stayDates = buildStayDates(booking.check_in_date, booking.check_out_date);
+  rateTableBody.innerHTML = stayDates.map((dateValue) => `
+    <tr>
+      <td>${formatDate(dateValue)}</td>
+      <td>${toCurrency(booking.nightly_rate)}</td>
+    </tr>
+  `).join("");
+
+  const payments = getPaymentsForBooking(booking.id);
+  reservationPaymentList.innerHTML = payments.length
+    ? payments.map((payment) => `<li><strong>${toCurrency(payment.amount)}</strong> | ${payment.method} | Add-on: ${payment.addon} | ${formatDateTime(payment.created_at)}</li>`).join("")
+    : '<li class="empty">No payments recorded for this reservation.</li>';
+
+  if (booking.status === "Checked-in") {
     extendCheckOutDateInput.value = booking.check_out_date;
+    extendStayForm.classList.add("hidden");
+    syncAllDateDisplays();
+    syncDateMinimums();
+  } else {
+    extendStayForm.classList.add("hidden");
+    resetExtensionEstimate();
+    syncAllDateDisplays();
+    syncDateMinimums();
   }
 }
 
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+function resetExtensionEstimate() {
+  state.extensionEstimate = null;
+  state.extensionPaymentPosted = false;
+  extensionEstimateBox.classList.add("hidden");
+  extensionEstimateTitle.textContent = "Estimated Balance";
+  extensionEstimateText.textContent = "Choose a new check-out date to calculate the added balance.";
+}
+
+function calculateExtensionEstimate() {
+  const booking = getBookingById(extendBookingIdInput.value);
+  const newCheckOutDate = extendCheckOutDateInput.value;
+  if (!booking || !newCheckOutDate || newCheckOutDate <= booking.check_out_date) {
+    resetExtensionEstimate();
+    return null;
+  }
+
+  const extraNights = nightsBetween(booking.check_out_date, newCheckOutDate);
+  const additionalBalance = extraNights * Number(booking.nightly_rate || 0);
+  state.extensionEstimate = {
+    bookingId: booking.id,
+    extraNights,
+    additionalBalance,
+    newCheckOutDate
+  };
+  state.extensionPaymentPosted = false;
+  extensionEstimateBox.classList.remove("hidden");
+  extensionEstimateTitle.textContent = `Estimated Balance: ${toCurrency(additionalBalance)}`;
+  extensionEstimateText.textContent = `${extraNights} additional night(s) at ${toCurrency(booking.nightly_rate)} per night.`;
+  return state.extensionEstimate;
+}
+
+function openReservationPage(bookingId) {
+  const booking = getBookingById(bookingId);
+  if (!booking) {
+    showFlash("Reservation not found.", "error");
+    return;
+  }
+  setReservationSelection(booking);
+  setActivePage("reservation");
+  renderReservationDetail();
+}
+
+function openFolioPaymentForBooking(booking) {
+  if (!booking) return;
+  openReservationPage(booking.id);
+  folioPaymentForm?.classList.remove("hidden");
+  if (folioPaymentAmount) {
+    folioPaymentAmount.value = Number(booking.estimated_balance || 0) > 0 ? String(Number(booking.estimated_balance || 0)) : "";
+    folioPaymentAmount.focus();
+  }
+}
+
+function startReservationFlow(mode) {
+  state.wizardMode = mode;
+  state.selectedReservationId = null;
+  state.extensionEstimate = null;
+  state.extensionPaymentPosted = false;
+  bookingForm.reset();
+  paymentForm.reset();
+  selectedBookingIdInput.value = "";
+  selectedBookingLabelInput.value = "";
+  paymentMethodHint.textContent = "";
+  wizardModeHint.textContent = mode === "walkin"
+    ? "Walk-In: today's date is prefilled. Step 1 of 2: complete the stay details first."
+    : "Step 1 of 2: choose dates, room, occupants, rate, and guest details.";
+
+  if (mode === "walkin") {
+    const today = getTodayIso();
+    const tomorrowDate = new Date(`${today}T00:00:00`);
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    checkInDateInput.value = today;
+    checkOutDateInput.value = tomorrowDate.toISOString().slice(0, 10);
+  }
+
+  syncAllDateDisplays();
+  syncDateMinimums();
+  setWizardStep(1);
+  setActivePage("wizard");
+}
+
+function updatePaymentMethodHint() {
+  const method = document.getElementById("paymentMethod").value;
+  if (method === "Cash") {
+    paymentMethodHint.textContent = "Cash selected. Enter the amount collected from the guest, then click Collect Payment.";
+  } else if (method === "Card") {
+    paymentMethodHint.textContent = "Card selected. Take the guest card, then click Collect Payment to post it to this reservation.";
+  } else {
+    paymentMethodHint.textContent = "";
+  }
+}
+
+function updateReservationActionPaymentHint() {
+  if (!reservationActionPaymentHint) return;
+  const method = reservationActionMethod?.value || "";
+  if (method === "Cash") {
+    reservationActionPaymentHint.textContent = "Cash selected. Enter the amount collected from the guest, then click Collect Payment.";
+  } else if (method === "Card") {
+    reservationActionPaymentHint.textContent = "Card selected. Take the guest card, then click Collect Payment to post it to this reservation.";
+  } else {
+    reservationActionPaymentHint.textContent = "";
+  }
+}
+
+function updateFolioPaymentHint() {
+  if (!folioPaymentHint) return;
+  const method = folioPaymentMethod?.value || "";
+  if (method === "Cash") {
+    folioPaymentHint.textContent = "Cash selected. Enter the amount collected from the guest, then click Post Payment.";
+  } else if (method === "Card") {
+    folioPaymentHint.textContent = "Card selected. Take the guest card, then click Post Payment to record it in the folio.";
+  } else {
+    folioPaymentHint.textContent = "";
+  }
+}
+
+async function collectPaymentForBooking(bookingId, amount, method, addon) {
+  return api("/api/payments", {
+    method: "POST",
+    body: {
+      bookingId,
+      amount: Number(amount),
+      method,
+      addon
+    }
+  });
+}
+
+async function checkInBooking(bookingId) {
+  return api(`/api/bookings/${bookingId}/checkin`, { method: "POST" });
 }
 
 function printGuestDocument(bookingId) {
-  const booking = state.bookings.find((item) => item.id === bookingId);
+  const booking = getBookingById(bookingId);
   if (!booking) {
     showFlash("Booking not found for printing.", "error");
     return;
   }
+  const hotelName = state.currentUser?.hotelName || "Wingate Kansas City";
 
-  const payments = state.payments.filter((item) => item.booking_id === bookingId);
+  const payments = getPaymentsForBooking(bookingId);
   const totalPaid = payments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const rateRows = buildStayDates(booking.check_in_date, booking.check_out_date)
+    .map((dateValue) => `<tr><td>${formatDate(dateValue)}</td><td>${toCurrency(booking.nightly_rate)}</td></tr>`)
+    .join("");
   const paymentRows = payments.length
-    ? payments
-      .map(
-        (item) => `
-          <tr>
-            <td>${escapeHtml(formatDateTime(item.created_at))}</td>
-            <td>${escapeHtml(item.method)}</td>
-            <td>${escapeHtml(item.addon)}</td>
-            <td>$${Number(item.amount).toLocaleString("en-US")}</td>
-          </tr>
-        `
-      )
-      .join("")
-    : `<tr><td colspan="4">No payments recorded</td></tr>`;
+    ? payments.map((item) => `
+      <tr>
+        <td>${formatDateTime(item.created_at)}</td>
+        <td>${item.method}</td>
+        <td>${item.addon}</td>
+        <td>${toCurrency(item.amount)}</td>
+      </tr>`).join("")
+    : '<tr><td colspan="4">No payments recorded</td></tr>';
+  const taxRows = booking.taxes?.length
+    ? booking.taxes.map((tax) => `
+      <tr>
+        <td>${tax.name}</td>
+        <td>${tax.tax_type === "percent" ? `${tax.rate.toFixed(2)}%` : toCurrency(tax.rate)}</td>
+        <td>${tax.enabled ? "Applied" : "Removed"}</td>
+        <td>${toCurrency(tax.applied_amount)}</td>
+      </tr>
+    `).join("")
+    : '<tr><td colspan="4">No taxes configured</td></tr>';
 
   const content = `
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en-US">
     <head>
       <meta charset="UTF-8" />
-      <title>Guest Stay Document - #${booking.id}</title>
+      <title>Reservation Receipt - #${booking.id}</title>
       <style>
         body { font-family: Arial, sans-serif; margin: 24px; color: #111827; }
-        h1 { margin: 0 0 6px; font-size: 22px; }
-        p { margin: 2px 0; }
-        .section { margin-top: 18px; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
-        .label { color: #4b5563; font-size: 12px; text-transform: uppercase; }
-        .value { font-size: 15px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th, td { border: 1px solid #d1d5db; padding: 8px; font-size: 13px; text-align: left; }
+        h1 { margin: 0 0 8px; }
+        h2 { margin-top: 20px; }
+        p { margin: 4px 0; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; font-size: 13px; }
         th { background: #f3f4f6; }
-        .total { margin-top: 10px; font-size: 16px; font-weight: 700; text-align: right; }
+        .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+        .total { margin-top: 12px; font-weight: 700; text-align: right; }
       </style>
     </head>
     <body>
-      <h1>World Class LLC</h1>
-      <p>Guest Stay Document</p>
-      <p>Printed On: ${escapeHtml(formatDateTime(new Date().toISOString()))}</p>
-      <div class="section grid">
-        <div><div class="label">Booking ID</div><div class="value">${booking.id}</div></div>
-        <div><div class="label">Status</div><div class="value">${escapeHtml(booking.status)}</div></div>
-        <div><div class="label">Guest Name</div><div class="value">${escapeHtml(booking.guest_name)}</div></div>
-        <div><div class="label">Phone</div><div class="value">${escapeHtml(booking.guest_phone)}</div></div>
-        <div><div class="label">Room</div><div class="value">${escapeHtml(booking.room_type)} (${escapeHtml(booking.room_no)})</div></div>
-        <div><div class="label">Check-in</div><div class="value">${escapeHtml(formatDate(booking.check_in_date))}</div></div>
-        <div><div class="label">Check-out</div><div class="value">${escapeHtml(formatDate(booking.check_out_date))}</div></div>
+      <h1>${hotelName}</h1>
+      <p>Reservation Receipt</p>
+      <p>Printed On: ${formatDateTime(new Date().toISOString())}</p>
+      <div class="summary">
+        <p><strong>Booking ID:</strong> ${booking.id}</p>
+        <p><strong>Status:</strong> ${booking.status}</p>
+        <p><strong>Guest:</strong> ${booking.guest_name}</p>
+        <p><strong>Phone:</strong> ${booking.guest_phone}</p>
+        <p><strong>Address:</strong> ${booking.guest_address || "-"}</p>
+        <p><strong>Document ID:</strong> ${booking.document_id_type ? `${booking.document_id_type}${booking.document_id_number ? ` - ${booking.document_id_number}` : ""}` : (booking.document_id_number || "-")}</p>
+        <p><strong>Market Source:</strong> ${booking.market_source || "-"}</p>
+        <p><strong>Room:</strong> ${booking.room_type} (${booking.room_no})</p>
+        <p><strong>Occupants:</strong> ${booking.occupant_count}</p>
+        <p><strong>Check-in:</strong> ${formatDate(booking.check_in_date)}</p>
+        <p><strong>Check-out:</strong> ${formatDate(booking.check_out_date)}</p>
       </div>
-      <div class="section">
-        <div class="label">Payments</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Date/Time</th>
-              <th>Method</th>
-              <th>Add-on</th>
-              <th>Amount</th>
-            </tr>
-          </thead>
-          <tbody>${paymentRows}</tbody>
-        </table>
-        <div class="total">Total Paid: $${totalPaid.toLocaleString("en-US")}</div>
-      </div>
-      <script>
-        window.onload = function() {
-          window.print();
-        };
-      </script>
+      <h2>Nightly Rate</h2>
+      <table>
+        <thead><tr><th>Date</th><th>Nightly Rate</th></tr></thead>
+        <tbody>${rateRows}</tbody>
+      </table>
+      <h2>Payments</h2>
+      <table>
+        <thead><tr><th>Date/Time</th><th>Method</th><th>Add-on</th><th>Amount</th></tr></thead>
+        <tbody>${paymentRows}</tbody>
+      </table>
+      <h2>Applied Taxes</h2>
+      <table>
+        <thead><tr><th>Tax</th><th>Rate</th><th>Status</th><th>Amount</th></tr></thead>
+        <tbody>${taxRows}</tbody>
+      </table>
+      <div class="total">Room Total: ${toCurrency(booking.room_total)}</div>
+      <div class="total">Taxes: ${toCurrency(booking.tax_total)}</div>
+      <div class="total">Reservation Total: ${toCurrency(booking.reservation_total)}</div>
+      <div class="total">Total Paid: ${toCurrency(totalPaid)}</div>
+      <div class="total">Estimated Balance: ${toCurrency(booking.estimated_balance)}</div>
+      <script>window.onload = function(){ window.print(); };</script>
     </body>
-    </html>
-  `;
+    </html>`;
 
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
@@ -573,65 +1264,39 @@ function printGuestDocument(bookingId) {
   printWindow.document.close();
 }
 
-function renderPayments() {
-  // Payments are now shown inside each booking row.
-}
-
 function toggleAccess() {
   const permissions = permissionMap[state.currentUser.role];
-  bookingForm.querySelector("button").disabled = !permissions.canAddBooking;
-  paymentForm.querySelector("button").disabled = !permissions.canPayment;
-  if (checkInSelectedBtn) {
-    checkInSelectedBtn.disabled = !permissions.canCheckOut;
-  }
+  staffPanel.classList.toggle("hidden", state.currentUser.role !== "admin");
+  monthlyPanel.classList.toggle("hidden", !["admin", "manager"].includes(state.currentUser.role));
+  ratesPanel.classList.toggle("hidden", !["admin", "manager"].includes(state.currentUser.role));
+  adminHotelSelect?.classList.toggle("hidden", state.currentUser.role !== "admin");
 
-  if (!permissions.canAddBooking) {
-    bookingForm.classList.add("disabled-form");
-  } else {
-    bookingForm.classList.remove("disabled-form");
-  }
-
-  if (!permissions.canPayment) {
-    paymentForm.classList.add("disabled-form");
-  } else {
-    paymentForm.classList.remove("disabled-form");
-  }
-
-  if (staffPanel) {
-    if (state.currentUser.role === "admin") {
-      staffPanel.classList.remove("hidden");
-    } else {
-      staffPanel.classList.add("hidden");
-    }
-  }
-
-  if (monthlyPanel) {
-    if (state.currentUser.role === "admin" || state.currentUser.role === "manager") {
-      monthlyPanel.classList.remove("hidden");
-    } else {
-      monthlyPanel.classList.add("hidden");
-    }
-  }
+  const bookingButton = bookingForm?.querySelector("button[type='submit']");
+  if (bookingButton) bookingButton.disabled = !permissions.canAddBooking;
+  if (collectPaymentBtn) collectPaymentBtn.disabled = !permissions.canPayment;
+  if (checkInSelectedBtn) checkInSelectedBtn.disabled = !permissions.canCheckOut;
 }
 
 function showDashboard() {
   clearFlash();
   loginView.classList.add("hidden");
   dashboardView.classList.remove("hidden");
-  dashboardTitle.textContent = `${permissionMap[state.currentUser.role].title} Dashboard`;
-  welcomeText.textContent = `Welcome ${state.currentUser.username}. You are logged in as ${permissionMap[state.currentUser.role].title}.`;
-  if (roleBadge) {
-    roleBadge.textContent = permissionMap[state.currentUser.role].title;
-  }
+  dashboardTitle.textContent = `${state.currentUser.hotelName} Dashboard`;
+  welcomeText.textContent = `Welcome ${state.currentUser.username}.`;
+  roleBadge.textContent = permissionMap[state.currentUser.role].title;
+  updateHotelBranding();
   toggleAccess();
   setActivePage(state.activePage);
   renderStats();
   renderBookings();
-  renderPayments();
   renderMonthly();
+  renderRatesEditor();
   renderOperationsWidgets();
   renderDrilldown();
   renderReservationDetail();
+  renderRoomNumberOptions();
+  syncAllDateDisplays();
+  syncDateMinimums();
 }
 
 function showLogin() {
@@ -646,6 +1311,9 @@ function showLogin() {
 }
 
 async function fetchAllData() {
+  if (state.currentUser.role === "admin") {
+    await loadHotels();
+  }
   const [bookings, payments, stats] = await Promise.all([
     api("/api/bookings"),
     api("/api/payments"),
@@ -654,18 +1322,30 @@ async function fetchAllData() {
   state.bookings = bookings;
   state.payments = payments;
   state.stats = stats;
-  if (state.currentUser.role === "admin" || state.currentUser.role === "manager") {
+  await loadRoomRates(getCurrentMonthValue());
+  if (["admin", "manager"].includes(state.currentUser.role)) {
     const monthValue = monthInput?.value || getCurrentMonthValue();
     if (monthInput) monthInput.value = monthValue;
     state.monthly = await api(`/api/reports/monthly?month=${encodeURIComponent(monthValue)}`);
+  } else {
+    state.monthly = {
+      month: getCurrentMonthValue(),
+      bookingsCreated: 0,
+      checkIns: 0,
+      departures: 0,
+      paymentsCount: 0,
+      revenue: 0
+    };
   }
   renderStats();
   renderBookings();
-  renderPayments();
   renderMonthly();
+  renderRatesEditor();
   renderOperationsWidgets();
   renderDrilldown();
+  renderWizardSummary();
   renderReservationDetail();
+  updateHotelBranding();
 }
 
 function getCurrentMonthValue() {
@@ -682,11 +1362,7 @@ loginForm.addEventListener("submit", async (event) => {
   const password = document.getElementById("password").value.trim();
 
   try {
-    const user = await api("/api/login", {
-      method: "POST",
-      body: { role, username, password }
-    });
-    state.currentUser = user;
+    state.currentUser = await api("/api/login", { method: "POST", body: { role, username, password } });
     showDashboard();
     await fetchAllData();
     showFlash("Login successful.", "success");
@@ -707,23 +1383,31 @@ logoutBtn.addEventListener("click", async () => {
 bookingForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearFlash();
-  if (!permissionMap[state.currentUser.role].canAddBooking) return;
 
   const body = {
     guestName: `${document.getElementById("guestFirstName").value.trim()} ${document.getElementById("guestLastName").value.trim()}`.trim(),
     guestPhone: document.getElementById("guestPhone").value.trim(),
+    guestAddress: document.getElementById("guestAddress").value.trim(),
+    documentIdType: document.getElementById("documentIdType").value.trim(),
+    documentIdNumber: document.getElementById("documentIdNumber").value.trim(),
+    marketSource: document.getElementById("marketSource").value.trim(),
     roomType: document.getElementById("roomType").value,
     roomNo: document.getElementById("roomNo").value.trim(),
+    occupantCount: Number(document.getElementById("occupantCount").value),
+    nightlyRate: Number(document.getElementById("nightlyRate").value),
     checkInDate: document.getElementById("checkInDate").value,
     checkOutDate: document.getElementById("checkOutDate").value
   };
 
   try {
     const createdBooking = await api("/api/bookings", { method: "POST", body });
-    bookingForm.reset();
     await fetchAllData();
-    selectBookingForPayment(createdBooking.id);
-    showFlash("Booking added successfully.", "success");
+    const booking = getBookingById(createdBooking.id);
+    setReservationSelection(booking);
+    renderWizardSummary();
+    document.getElementById("paymentAmount").value = booking.estimated_balance || booking.room_total;
+    setWizardStep(2);
+    showFlash("Reservation saved. Collect payment next.", "success");
   } catch (error) {
     showFlash(error.message, "error");
   }
@@ -732,258 +1416,619 @@ bookingForm.addEventListener("submit", async (event) => {
 paymentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearFlash();
-  if (!permissionMap[state.currentUser.role].canPayment) return;
-  const selectedBookingId = Number(selectedBookingIdInput?.value || 0);
-  if (!selectedBookingId) {
-    showFlash("Select a reservation from Live Bookings before recording payment.", "error");
+  const bookingId = Number(selectedBookingIdInput.value || 0);
+  if (!bookingId) {
+    showFlash("Start a reservation first.", "error");
     return;
   }
 
-  const body = {
-    bookingId: selectedBookingId,
-    amount: Number(document.getElementById("paymentAmount").value),
-    method: document.getElementById("paymentMethod").value,
-    addon: document.getElementById("paymentAddon").value
-  };
-
   try {
-    await api("/api/payments", { method: "POST", body });
-    const existingBookingLabel = selectedBookingLabelInput?.value || "";
-    paymentForm.reset();
-    if (selectedBookingIdInput) selectedBookingIdInput.value = String(selectedBookingId);
-    if (selectedBookingLabelInput) selectedBookingLabelInput.value = existingBookingLabel;
+    await collectPaymentForBooking(
+      bookingId,
+      document.getElementById("paymentAmount").value,
+      document.getElementById("paymentMethod").value,
+      document.getElementById("paymentAddon").value
+    );
     await fetchAllData();
-    showFlash("Payment recorded successfully.", "success");
+    renderWizardSummary();
+    showFlash("Payment collected successfully.", "success");
   } catch (error) {
     showFlash(error.message, "error");
   }
 });
 
-if (checkInSelectedBtn) {
-  checkInSelectedBtn.addEventListener("click", async () => {
-    clearFlash();
-    const selectedBookingId = Number(selectedBookingIdInput?.value || 0);
-    if (!selectedBookingId) {
-      showFlash("Select a reservation first.", "error");
-      return;
-    }
-    try {
-      await api(`/api/bookings/${selectedBookingId}/checkin`, { method: "POST" });
-      await fetchAllData();
-      showFlash(`Reservation #${selectedBookingId} checked in.`, "success");
-    } catch (error) {
-      showFlash(error.message, "error");
-    }
-  });
-}
+checkInSelectedBtn.addEventListener("click", async () => {
+  clearFlash();
+  const bookingId = Number(selectedBookingIdInput.value || 0);
+  if (!bookingId) {
+    showFlash("Start a reservation first.", "error");
+    return;
+  }
+  try {
+    await checkInBooking(bookingId);
+    await fetchAllData();
+    openReservationPage(bookingId);
+    showFlash("Guest checked in successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (extendStayForm) {
-  extendStayForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    clearFlash();
-    const bookingId = Number(extendBookingIdInput?.value || 0);
-    const checkOutDate = extendCheckOutDateInput?.value || "";
-    if (!bookingId) {
-      showFlash("Select a checked-in reservation to edit.", "error");
-      return;
-    }
-    if (!checkOutDate) {
-      showFlash("Select a new check-out date.", "error");
-      return;
-    }
-    try {
-      await api(`/api/bookings/${bookingId}/extend`, {
-        method: "POST",
-        body: { checkOutDate }
-      });
-      await fetchAllData();
-      showFlash(`Reservation #${bookingId} extended successfully.`, "success");
-    } catch (error) {
-      showFlash(error.message, "error");
-    }
-  });
-}
+reservationActionForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await collectPaymentForBooking(
+      booking.id,
+      reservationActionAmount.value,
+      reservationActionMethod.value,
+      reservationActionAddon.value
+    );
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Payment collected successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (staffForm) {
-  staffForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    clearFlash();
-    if (state.currentUser.role !== "admin") return;
+folioPaymentForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await collectPaymentForBooking(
+      booking.id,
+      folioPaymentAmount.value,
+      folioPaymentMethod.value,
+      folioPaymentAddon.value
+    );
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Payment posted to folio successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-    const body = {
-      role: document.getElementById("staffRole").value,
-      username: document.getElementById("staffUsername").value.trim(),
-      password: document.getElementById("staffPassword").value
-    };
+reservationCheckInBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await checkInBooking(booking.id);
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Guest checked in successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-    try {
-      await api("/api/users", { method: "POST", body });
-      staffForm.reset();
-      showFlash("Staff account created successfully.", "success");
-    } catch (error) {
-      showFlash(error.message, "error");
-    }
-  });
-}
+reservationTopCheckInBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  if (Number(booking.estimated_balance || 0) > 0) {
+    showFlash("Collect payment first, then click Check In.", "error");
+    reservationActionPanel?.classList.remove("hidden");
+    reservationActionAmount?.focus();
+    return;
+  }
+  try {
+    await checkInBooking(booking.id);
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Guest checked in successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (archiveBtn) {
-  archiveBtn.addEventListener("click", async () => {
-    clearFlash();
-    if (!state.currentUser || state.currentUser.role !== "admin") return;
-    try {
-      const result = await api("/api/admin/archive/run", { method: "POST" });
-      if (result.archived) {
-        showFlash(
-          `Archive created: ${result.archiveFile} (${result.bookingsArchived} bookings, ${result.paymentsArchived} payments).`,
-          "success"
-        );
-      } else {
-        showFlash("No records older than 30 days to archive.", "success");
+reservationTopCheckOutBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  if (Number(booking.estimated_balance || 0) > 0) {
+    openFolioPaymentForBooking(booking);
+    showFlash(`Collect the remaining balance first: ${toCurrency(booking.estimated_balance)}.`, "error");
+    return;
+  }
+  try {
+    await api(`/api/bookings/${booking.id}/checkout`, { method: "POST" });
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Guest checked out successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+reservationTopPrintBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  printGuestDocument(booking.id);
+});
+
+extendCheckOutDateInput?.addEventListener("change", () => {
+  calculateExtensionEstimate();
+});
+
+postExtensionPaymentBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const estimate = calculateExtensionEstimate();
+  if (!estimate) {
+    showFlash("Choose a later check-out date first.", "error");
+    return;
+  }
+  if (!extendPaymentMethodInput.value) {
+    showFlash("Select a payment method for the extension.", "error");
+    return;
+  }
+  try {
+    await api("/api/payments", {
+      method: "POST",
+      body: {
+        bookingId: estimate.bookingId,
+        amount: estimate.additionalBalance,
+        method: extendPaymentMethodInput.value,
+        addon: "None"
       }
-      await fetchAllData();
-    } catch (error) {
-      showFlash(error.message, "error");
+    });
+    state.extensionPaymentPosted = true;
+    await fetchAllData();
+    extensionEstimateBox.classList.remove("hidden");
+    extensionEstimateTitle.textContent = `Extension payment posted: ${toCurrency(estimate.additionalBalance)}`;
+    extensionEstimateText.textContent = "The added balance was posted. You can now save the new check-out date.";
+    showFlash("Extension payment posted.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+extendStayForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const bookingId = Number(extendBookingIdInput.value || 0);
+  const estimate = calculateExtensionEstimate();
+  if (!bookingId || !estimate) {
+    showFlash("Choose a later check-out date first.", "error");
+    return;
+  }
+  try {
+    await api(`/api/bookings/${bookingId}/extend`, {
+      method: "POST",
+      body: { checkOutDate: estimate.newCheckOutDate }
+    });
+    await fetchAllData();
+    resetExtensionEstimate();
+    openReservationPage(bookingId);
+    if (!state.extensionPaymentPosted && estimate.additionalBalance > 0) {
+      showFlash(`Stay extended successfully. Remaining added balance: ${toCurrency(estimate.additionalBalance)}.`, "success");
+    } else {
+      showFlash("Stay extended successfully.", "success");
     }
-  });
-}
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (monthInput) {
-  monthInput.addEventListener("change", async () => {
-    if (!state.currentUser || (state.currentUser.role !== "admin" && state.currentUser.role !== "manager")) return;
-    try {
-      state.monthly = await api(`/api/reports/monthly?month=${encodeURIComponent(monthInput.value)}`);
-      renderMonthly();
-    } catch (error) {
-      showFlash(error.message, "error");
-    }
-  });
-}
+staffForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  try {
+    await api("/api/users", {
+      method: "POST",
+      body: {
+        role: document.getElementById("staffRole").value,
+        username: document.getElementById("staffUsername").value.trim(),
+        password: document.getElementById("staffPassword").value.trim(),
+        hotelId: staffHotelSelect?.value
+      }
+    });
+    staffForm.reset();
+    showFlash("Staff account created.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (newReservationBtn) {
-  newReservationBtn.addEventListener("click", () => {
-    const guestFirstName = document.getElementById("guestFirstName");
-    if (guestFirstName) {
-      guestFirstName.focus();
-    }
-    showFlash("Ready for new reservation.", "success");
-  });
-}
+adminPasswordForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const currentPassword = document.getElementById("adminCurrentPassword").value;
+  const newPassword = document.getElementById("adminNewPassword").value;
+  const confirmPassword = document.getElementById("adminConfirmPassword").value;
 
-if (walkInBtn) {
-  walkInBtn.addEventListener("click", () => {
-    const today = new Date().toISOString().slice(0, 10);
-    if (checkInDateInput) checkInDateInput.value = today;
-    if (checkOutDateInput) checkOutDateInput.value = today;
-    const guestFirstName = document.getElementById("guestFirstName");
-    if (guestFirstName) guestFirstName.focus();
-    showFlash("Walk-in mode set. Fill guest details and save booking.", "success");
-  });
-}
+  if (newPassword !== confirmPassword) {
+    showFlash("New password and confirm password must match.", "error");
+    return;
+  }
 
-if (navOpsBtn) {
-  navOpsBtn.addEventListener("click", () => {
-    setActivePage("operations");
-  });
-}
+  try {
+    await api("/api/admin/change-password", {
+      method: "POST",
+      body: {
+        currentPassword,
+        newPassword
+      }
+    });
+    adminPasswordForm.reset();
+    showFlash("Admin password changed successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (navBookingsBtn) {
-  navBookingsBtn.addEventListener("click", async () => {
-    state.bookingFilter = "all";
-    setActivePage("bookings");
-    try {
-      await fetchAllData();
-    } catch (error) {
-      showFlash(error.message, "error");
-    }
-  });
-}
+hotelForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  try {
+    await api("/api/hotels", {
+      method: "POST",
+      body: {
+        name: document.getElementById("hotelName").value.trim(),
+        code: document.getElementById("hotelCode").value.trim()
+      }
+    });
+    hotelForm.reset();
+    await loadHotels();
+    showFlash("Hotel added successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-if (backToBookingsBtn) {
-  backToBookingsBtn.addEventListener("click", () => {
-    setActivePage("bookings");
-  });
-}
+monthInput?.addEventListener("change", async () => {
+  if (!["admin", "manager"].includes(state.currentUser?.role)) return;
+  try {
+    state.monthly = await api(`/api/reports/monthly?month=${encodeURIComponent(monthInput.value)}`);
+    renderMonthly();
+    renderRevenueCards();
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
 
-statsGrid.addEventListener("click", async (event) => {
+defaultRatesForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const defaults = [
+    { roomType: "King Size", nightlyRate: Number(defaultRateKingSize.value || 0) },
+    { roomType: "Two Beds", nightlyRate: Number(defaultRateTwoBeds.value || 0) },
+    { roomType: "Handicapped 1", nightlyRate: Number(defaultRateHandicapped1.value || 0) },
+    { roomType: "Handicapped 2", nightlyRate: Number(defaultRateHandicapped2.value || 0) }
+  ];
+  try {
+    await api("/api/rates", { method: "POST", body: { defaults } });
+    await loadRoomRates(getCurrentMonthValue());
+    autofillNightlyRate();
+    showFlash("Default room prices saved.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+overrideRateForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  if (!overrideRateDate.value || !overrideRoomType.value) {
+    showFlash("Choose a date and room type for the override.", "error");
+    return;
+  }
+  try {
+    await api("/api/rates", {
+      method: "POST",
+      body: {
+        rates: [{
+          rateDate: overrideRateDate.value,
+          roomType: overrideRoomType.value,
+          nightlyRate: Number(overrideNightlyRate.value || 0)
+        }]
+      }
+    });
+    await loadRoomRates(overrideRateDate.value.slice(0, 7));
+    autofillNightlyRate();
+    overrideRateForm.reset();
+    showFlash("Special date override saved.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+document.getElementById("paymentMethod")?.addEventListener("change", updatePaymentMethodHint);
+reservationActionMethod?.addEventListener("change", updateReservationActionPaymentHint);
+folioPaymentMethod?.addEventListener("change", updateFolioPaymentHint);
+document.getElementById("roomType")?.addEventListener("change", autofillNightlyRate);
+document.getElementById("checkInDate")?.addEventListener("change", autofillNightlyRate);
+[checkInDateInput, checkOutDateInput, overrideRateDate, editCheckInDate, editCheckOutDate, extendCheckOutDateInput]
+  .forEach((input) => input?.addEventListener("change", () => {
+    syncAllDateDisplays();
+    syncDateMinimums();
+  }));
+guestProfileToggle?.addEventListener("click", () => {
+  reservationDetailMeta?.classList.toggle("hidden");
+});
+folioToggleBtn?.addEventListener("click", () => {
+  folioDetailsPanel?.classList.toggle("hidden");
+  if (folioToggleBtn) {
+    folioToggleBtn.textContent = folioDetailsPanel?.classList.contains("hidden") ? "Guest Folio" : "Hide Folio";
+  }
+});
+folioCollectPaymentBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  if (booking.status === "Checked-out") {
+    showFlash("Checked-out reservations cannot collect more payments.", "error");
+    return;
+  }
+  folioPaymentForm?.classList.toggle("hidden");
+  if (!folioPaymentForm?.classList.contains("hidden")) {
+    folioPaymentAmount?.focus();
+  }
+});
+reservationTaxesList?.addEventListener("change", async (event) => {
   const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-  const card = target.closest(".stat-card");
+  if (!(target instanceof HTMLInputElement) || !target.classList.contains("tax-toggle")) return;
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  const taxes = Array.from(reservationTaxesList.querySelectorAll(".tax-toggle")).map((checkbox) => ({
+    taxId: Number(checkbox.dataset.taxId),
+    enabled: checkbox.checked
+  }));
+  try {
+    await api(`/api/bookings/${booking.id}/taxes`, {
+      method: "POST",
+      body: { taxes }
+    });
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Taxes updated for this reservation.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+    target.checked = !target.checked;
+  }
+});
+stayEditBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  roomEditForm?.classList.add("hidden");
+  if (booking.status === "Checked-in") {
+    extendBookingIdInput.value = String(booking.id);
+    extendBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
+    extendCheckOutDateInput.value = booking.check_out_date;
+    resetExtensionEstimate();
+    extendStayForm?.classList.remove("hidden");
+    extendStayForm?.scrollIntoView({ behavior: "smooth", block: "start" });
+    extendCheckOutDateInput?.focus();
+    return;
+  }
+  extendStayForm?.classList.add("hidden");
+  editCheckInDate.value = booking.check_in_date;
+  editCheckOutDate.value = booking.check_out_date;
+  stayEditForm?.classList.remove("hidden");
+  stayEditForm?.scrollIntoView({ behavior: "smooth", block: "start" });
+  editCheckInDate?.focus();
+});
+roomEditBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  extendStayForm?.classList.add("hidden");
+  stayEditForm?.classList.add("hidden");
+  editRoomType.value = booking.room_type;
+  editRoomNo.value = booking.room_no;
+  roomEditForm?.classList.remove("hidden");
+  roomEditForm?.scrollIntoView({ behavior: "smooth", block: "start" });
+  editRoomNo?.focus();
+});
+roomAssignBtn?.addEventListener("click", () => {
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  extendStayForm?.classList.add("hidden");
+  stayEditForm?.classList.add("hidden");
+  editRoomType.value = booking.room_type;
+  editRoomNo.value = "";
+  roomEditForm?.classList.remove("hidden");
+  roomEditForm?.scrollIntoView({ behavior: "smooth", block: "start" });
+  editRoomNo?.focus();
+});
+adminHotelSelect?.addEventListener("change", async () => {
+  try {
+    const result = await api("/api/admin/hotel-context", {
+      method: "POST",
+      body: { hotelId: Number(adminHotelSelect.value) }
+    });
+    state.currentUser.hotelId = result.hotelId;
+    state.currentUser.hotelName = result.hotelName;
+    state.currentUser.hotelCode = result.hotelCode;
+    await fetchAllData();
+    showDashboard();
+    showFlash(`Switched to ${result.hotelName}.`, "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+navOpsBtn?.addEventListener("click", () => setActivePage("operations"));
+navBookingsBtn?.addEventListener("click", () => {
+  state.bookingFilter = "all";
+  renderStats();
+  renderBookings();
+  renderDrilldown();
+  setActivePage("bookings");
+});
+backToBookingsBtn?.addEventListener("click", () => setActivePage("bookings"));
+backFromWizardBtn?.addEventListener("click", () => setActivePage("operations"));
+newReservationBtn?.addEventListener("click", () => startReservationFlow("reservation"));
+walkInBtn?.addEventListener("click", () => startReservationFlow("walkin"));
+rateCalendarBtn?.addEventListener("click", openRateCalendar);
+closeRateCalendarBtn?.addEventListener("click", closeRateCalendar);
+rateCalendarModal?.addEventListener("click", (event) => {
+  if (event.target instanceof HTMLElement && event.target.dataset.closeModal === "true") {
+    closeRateCalendar();
+  }
+});
+printMonthlyReportBtn?.addEventListener("click", printMonthlyReport);
+clearFilterBtn?.addEventListener("click", async () => {
+  state.bookingFilter = "all";
+  await fetchAllData();
+  setActivePage("bookings");
+});
+
+statsGrid?.addEventListener("click", async (event) => {
+  const card = event.target.closest("[data-filter]");
   if (!card) return;
-  const filter = card.dataset.filter || "all";
-  state.bookingFilter = filter;
-  try {
-    if (filter === "all") {
-      setActivePage("bookings");
-    } else {
-      setActivePage("operations");
-    }
-    await fetchAllData();
-  } catch (error) {
-    showFlash(error.message, "error");
-    renderStats();
-    renderBookings();
-  }
+  state.bookingFilter = card.dataset.filter;
+  await fetchAllData();
+  setActivePage("bookings");
 });
 
-if (clearFilterBtn) {
-  clearFilterBtn.addEventListener("click", async () => {
-    state.bookingFilter = "all";
+[arrivingCount, departingCount, stayoversCount].forEach((element) => {
+  element?.parentElement?.addEventListener("click", async () => {
+    if (element === arrivingCount) state.bookingFilter = "arrivals";
+    if (element === departingCount) state.bookingFilter = "departures";
+    if (element === stayoversCount) state.bookingFilter = "stayovers";
+    await fetchAllData();
     setActivePage("bookings");
+  });
+});
+
+bookingTableBody?.addEventListener("click", async (event) => {
+  const openBtn = event.target.closest(".open-btn");
+  const checkInBtn = event.target.closest(".checkin-btn");
+  const checkOutBtn = event.target.closest(".checkout-btn");
+  const editStayBtn = event.target.closest(".editstay-btn");
+  const printBtn = event.target.closest(".print-btn");
+
+  if (openBtn) {
+    openReservationPage(Number(openBtn.dataset.id));
+    return;
+  }
+
+  if (checkInBtn) {
+    const booking = getBookingById(checkInBtn.dataset.id);
+    if (booking && Number(booking.estimated_balance || 0) > 0) {
+      openReservationPage(Number(checkInBtn.dataset.id));
+      showFlash("Collect payment on the reservation page before check-in.", "error");
+      return;
+    }
     try {
+      await checkInBooking(checkInBtn.dataset.id);
       await fetchAllData();
+      openReservationPage(Number(checkInBtn.dataset.id));
+      showFlash("Guest checked in successfully.", "success");
     } catch (error) {
       showFlash(error.message, "error");
-      renderStats();
-      renderBookings();
-    }
-  });
-}
-
-bookingTableBody.addEventListener("click", async (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-  const actionBtn = target.closest("button[data-id]");
-  const row = target.closest("tr[data-id]");
-
-  if (!actionBtn) {
-    if (row && permissionMap[state.currentUser.role].canPayment) {
-      const rowId = Number(row.dataset.id || 0);
-      if (rowId) {
-        selectBookingForPayment(rowId);
-        showFlash(`Opened reservation #${rowId}.`, "success");
-      }
     }
     return;
   }
 
-  const id = Number(actionBtn.dataset.id);
-  if (!id) return;
-
-  try {
-    if (actionBtn.classList.contains("open-btn")) {
-      selectBookingForPayment(id);
-      showFlash(`Opened reservation #${id}.`, "success");
-      return;
-    } else if (actionBtn.classList.contains("editstay-btn")) {
-      if (!permissionMap[state.currentUser.role].canCheckOut) return;
-      selectBookingForExtend(id);
-      showFlash(`Selected booking #${id} for stay extension.`, "success");
-      return;
-    } else if (actionBtn.classList.contains("checkin-btn")) {
-      if (!permissionMap[state.currentUser.role].canCheckOut) return;
-      await api(`/api/bookings/${id}/checkin`, { method: "POST" });
-      showFlash(`Booking #${id} checked in.`, "success");
-    } else if (actionBtn.classList.contains("checkout-btn")) {
-      if (!permissionMap[state.currentUser.role].canCheckOut) return;
-      await api(`/api/bookings/${id}/checkout`, { method: "POST" });
-      showFlash(`Booking #${id} checked out.`, "success");
-    } else if (actionBtn.classList.contains("print-btn")) {
-      printGuestDocument(id);
-      return;
-    } else {
+  if (checkOutBtn) {
+    const booking = getBookingById(checkOutBtn.dataset.id);
+    if (booking && Number(booking.estimated_balance || 0) > 0) {
+      openFolioPaymentForBooking(booking);
+      showFlash(`Collect the remaining balance first: ${toCurrency(booking.estimated_balance)}.`, "error");
       return;
     }
+    try {
+      await api(`/api/bookings/${checkOutBtn.dataset.id}/checkout`, { method: "POST" });
+      await fetchAllData();
+      showFlash("Guest checked out successfully.", "success");
+    } catch (error) {
+      showFlash(error.message, "error");
+    }
+    return;
+  }
+
+  if (editStayBtn) {
+    openReservationPage(Number(editStayBtn.dataset.id));
+    return;
+  }
+
+  if (printBtn) {
+    printGuestDocument(Number(printBtn.dataset.id));
+  }
+});
+
+stayEditForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Reservation not found.", "error");
+    return;
+  }
+  try {
+    await api(`/api/bookings/${booking.id}/update`, {
+      method: "POST",
+      body: {
+        checkInDate: editCheckInDate.value,
+        checkOutDate: editCheckOutDate.value
+      }
+    });
     await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Stay information updated.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
+roomEditForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Reservation not found.", "error");
+    return;
+  }
+  try {
+    await api(`/api/bookings/${booking.id}/update`, {
+      method: "POST",
+      body: {
+        roomType: editRoomType.value,
+        roomNo: editRoomNo.value.trim()
+      }
+    });
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Room information updated.", "success");
   } catch (error) {
     showFlash(error.message, "error");
   }
@@ -995,7 +2040,7 @@ async function bootstrap() {
     state.currentUser = user;
     showDashboard();
     await fetchAllData();
-  } catch (_error) {
+  } catch (_ignored) {
     showLogin();
   }
 }

@@ -7,11 +7,9 @@ Production-ready starter for hotel operations with:
 - Daily operations counters (`Arrivals Today`, `Stayovers Today`, `Departures Today`)
 - Persistent SQLite storage
 - Server-side permissions and session-based authentication
-- Auto archival after 30 days to Excel (`archives/*.xlsx`) with old data cleanup
-  (falls back to Excel-compatible `.csv` if `openpyxl` is not installed)
 
 ## Access Model
-- `admin`: full access (users, operations, reports, archive)
+- `admin`: full access (users, operations, reports)
 - `manager`: operations + business tracking/reports
 - `frontdesk` (worker): check-ins/check-outs/bookings/payments
 
@@ -70,7 +68,6 @@ This repo includes [render.yaml](/Users/apple/Documents/New project 2/render.yam
 Render notes:
 - Uses `gunicorn` start command.
 - DB path is persisted on disk: `/var/data/hotel.db`
-- Archive folder is persisted: `/var/data/archives`
 
 ## 5. API Summary
 
@@ -78,7 +75,6 @@ Render notes:
 - `POST /api/logout`
 - `GET /api/me`
 - `POST /api/users` (`admin` only, creates `frontdesk` or `manager`)
-- `POST /api/admin/archive/run` (`admin` only, manual archive trigger)
 - `GET /api/bookings`
 - `POST /api/bookings` (`admin`, `frontdesk`)
 - `POST /api/bookings/<id>/checkin` (`admin`, `frontdesk`)

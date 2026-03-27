@@ -16,7 +16,7 @@
     <header class="hero">
       <p class="eyebrow">Hotel Operations Suite</p>
       <h1>World Class LLC</h1>
-      <p>Elegant hotel control panel for check-in, check-out, billing and role-based daily operations.</p>
+      <p id="heroHotelText">Elegant hotel control panel for check-in, check-out, billing and role-based daily operations.</p>
     </header>
 
     <main id="app" class="app-card">
@@ -52,8 +52,10 @@
           <div>
             <h2 id="dashboardTitle">Dashboard</h2>
             <p class="muted" id="welcomeText"></p>
+            <p class="muted" id="activeHotelText"></p>
           </div>
           <div class="topbar-actions">
+            <select id="adminHotelSelect" class="hidden"></select>
             <span id="roleBadge" class="role-badge">Role</span>
             <button id="logoutBtn" class="btn btn-secondary">Logout</button>
           </div>
@@ -65,141 +67,189 @@
         </div>
 
         <section id="operationsPage">
-          <p class="section-hint">Today at a glance</p>
-          <div id="statsGrid" class="stats-grid"></div>
+          <div class="dashboard-grid">
+            <section class="panel dashboard-card">
+              <div class="panel-head">
+                <div>
+                  <h3>Availability</h3>
+                  <p class="panel-hint">Available rooms and today&apos;s room prices.</p>
+                </div>
+                <button id="rateCalendarBtn" type="button" class="btn btn-secondary btn-small">View Daily Prices</button>
+              </div>
+              <div class="availability-summary">
+                <div class="availability-main">
+                  <span>Available Rooms</span>
+                  <strong id="availableRoomsCount">0</strong>
+                </div>
+                <div id="todayRateCards" class="today-rate-cards"></div>
+              </div>
+            </section>
 
-          <section class="panel">
-            <div class="ops-grid">
-              <article class="ops-card">
-                <h3>Reservations</h3>
-                <div class="ops-metrics">
-                  <div><span>Arriving</span><strong id="arrivingCount">0</strong></div>
-                  <div><span>Departing</span><strong id="departingCount">0</strong></div>
-                  <div><span>Stayovers</span><strong id="stayoversCount">0</strong></div>
+            <section class="panel dashboard-card">
+              <div class="panel-head">
+                <div>
+                  <h3>Reservations</h3>
+                  <p class="panel-hint">Today&apos;s arrivals, departures, and in-house stayovers.</p>
                 </div>
                 <div class="ops-actions">
                   <button id="newReservationBtn" type="button" class="btn btn-secondary btn-small">New Reservation</button>
                   <button id="walkInBtn" type="button" class="btn btn-secondary btn-small">Walk-In</button>
                 </div>
-              </article>
+              </div>
+              <div class="ops-metrics reservations-metrics">
+                <div data-filter="arrivals"><span>Arriving</span><strong id="arrivingCount">0</strong></div>
+                <div data-filter="departures"><span>Departing</span><strong id="departingCount">0</strong></div>
+                <div data-filter="stayovers"><span>Stayovers</span><strong id="stayoversCount">0</strong></div>
+              </div>
+            </section>
 
-              <article class="ops-card">
-                <h3>Room Status</h3>
-                <div class="ops-metrics">
-                  <div><span>Vacant Clean</span><strong id="vacantCleanCount">0</strong></div>
-                  <div><span>Vacant Dirty</span><strong id="vacantDirtyCount">0</strong></div>
-                  <div><span>Occupied Clean</span><strong id="occupiedCleanCount">0</strong></div>
-                  <div><span>Occupied Dirty</span><strong id="occupiedDirtyCount">0</strong></div>
+            <section class="panel dashboard-card">
+              <div class="panel-head">
+                <div>
+                  <h3>Revenue</h3>
+                  <p class="panel-hint">Current revenue view for today and this month.</p>
                 </div>
-              </article>
-            </div>
-          </section>
+              </div>
+              <div id="revenueCards" class="revenue-cards"></div>
+            </section>
+
+            <section class="panel dashboard-card">
+              <div class="panel-head">
+                <div>
+                  <h3>Room Status</h3>
+                  <p class="panel-hint">Live room availability and occupancy counts.</p>
+                </div>
+              </div>
+              <div class="ops-metrics room-status-metrics">
+                <div><span>Vacant Clean</span><strong id="vacantCleanCount">0</strong></div>
+                <div><span>Vacant Dirty</span><strong id="vacantDirtyCount">0</strong></div>
+                <div><span>Occupied Clean</span><strong id="occupiedCleanCount">0</strong></div>
+                <div><span>Occupied Dirty</span><strong id="occupiedDirtyCount">0</strong></div>
+              </div>
+            </section>
+          </div>
 
           <section id="monthlyPanel" class="panel hidden">
             <div class="panel-head">
               <div>
-                <h3>Monthly Business Track</h3>
-                <p class="panel-hint">For admin and manager: monthly bookings, revenue, check-ins and departures.</p>
+                <h3>Monthly Report</h3>
+                <p class="panel-hint">Open this month&apos;s reservation and revenue summary in a printable PDF-style report.</p>
               </div>
-              <label class="month-field">
-                Month
-                <input id="monthInput" type="month" />
-              </label>
+              <div class="panel-actions">
+                <label class="month-field">
+                  Month
+                  <input id="monthInput" type="month" />
+                </label>
+                <button id="printMonthlyReportBtn" type="button" class="btn btn-primary">Print Monthly Report</button>
+              </div>
             </div>
             <div id="monthlyGrid" class="stats-grid"></div>
           </section>
 
-          <p class="section-hint">Daily operations</p>
-          <div class="layout-grid">
-          <section class="panel">
-            <h3>Reservation Flow, Payment & Check-in</h3>
-            <p class="panel-hint">Step 1: save reservation. Step 2: take payment. Step 3: check-in reservation.</p>
-            <form id="bookingForm" class="form-grid">
-              <label>
-                Check-in Date
-                <input id="checkInDate" type="date" lang="en-US" required />
-              </label>
-              <label>
-                Check-out Date
-                <input id="checkOutDate" type="date" lang="en-US" required />
-              </label>
-              <label>
-                First Name
-                <input id="guestFirstName" type="text" required />
-              </label>
-              <label>
-                Last Name
-                <input id="guestLastName" type="text" required />
-              </label>
-              <label>
-                Phone Number
-                <input id="guestPhone" type="tel" required />
-              </label>
-              <label>
-                Room Type
-                <select id="roomType" required>
-                  <option value="">Select room type</option>
-                  <option value="King Size">King Size</option>
-                  <option value="Two Beds">Two Beds</option>
-                  <option value="Handicapped 1">Handicapped 1</option>
-                  <option value="Handicapped 2">Handicapped 2</option>
-                </select>
-              </label>
-              <label>
-                Room No.
-                <input id="roomNo" type="text" required />
-              </label>
-              <button type="submit" class="btn btn-primary">Save Reservation</button>
-            </form>
-            <form id="paymentForm" class="form-grid">
-              <label>
-                Selected Reservation
-                <input id="selectedBookingLabel" type="text" readonly placeholder="Click any booking row to select reservation" />
-                <input id="selectedBookingId" type="hidden" />
-              </label>
-              <label>
-                Amount (USD)
-                <input id="paymentAmount" type="number" min="1" required />
-              </label>
-              <label>
-                Payment Method
-                <select id="paymentMethod" required>
-                  <option value="">Select method</option>
-                  <option value="Cash">Cash</option>
-                  <option value="Card">Card</option>
-                </select>
-              </label>
-              <label>
-                Add-ons
-                <select id="paymentAddon">
-                  <option value="None">None</option>
-                  <option value="Breakfast">Breakfast</option>
-                  <option value="Airport Pickup">Airport Pickup</option>
-                  <option value="Laundry">Laundry</option>
-                  <option value="Spa">Spa</option>
-                </select>
-              </label>
-              <button type="submit" class="btn btn-primary">Record Payment</button>
-              <button id="checkInSelectedBtn" type="button" class="btn btn-secondary">Check-in Selected Reservation</button>
-            </form>
+          <div id="rateCalendarModal" class="modal hidden" aria-hidden="true">
+            <div class="modal-backdrop" data-close-modal="true"></div>
+            <div class="modal-card">
+              <div class="modal-head">
+                <div>
+                  <h3>Daily Room Prices</h3>
+                  <p class="panel-hint">Everyday room prices, with special date changes highlighted.</p>
+                </div>
+                <button id="closeRateCalendarBtn" type="button" class="btn btn-secondary btn-small">Close</button>
+              </div>
+              <div id="rateCalendarGrid" class="rate-calendar-grid"></div>
+            </div>
+          </div>
 
-            <form id="extendStayForm" class="form-grid">
-              <label>
-                Edit In-House Reservation
-                <input id="extendBookingLabel" type="text" readonly placeholder="Click 'Edit Stay' on a checked-in booking" />
-                <input id="extendBookingId" type="hidden" />
-              </label>
-              <label>
-                New Check-out Date
-                <input id="extendCheckOutDate" type="date" />
-              </label>
-              <button type="submit" class="btn btn-secondary">Extend Stay</button>
-            </form>
+          <section id="ratesPanel" class="panel hidden">
+            <div class="panel-head">
+              <div>
+                <h3>Room Rate Setup</h3>
+                <p class="panel-hint">Set one everyday room price. Only add a special override when a single date needs a different rate.</p>
+              </div>
+            </div>
+            <div class="layout-grid compact-grid">
+              <section class="panel rate-subpanel">
+                <h4>Everyday Prices</h4>
+                <p class="panel-hint">These are the default prices your hotel will use every day.</p>
+                <form id="defaultRatesForm" class="form-grid">
+                  <label>
+                    King Size
+                    <input id="defaultRateKingSize" type="number" min="0" step="0.01" />
+                  </label>
+                  <label>
+                    Two Beds
+                    <input id="defaultRateTwoBeds" type="number" min="0" step="0.01" />
+                  </label>
+                  <label>
+                    Handicapped 1
+                    <input id="defaultRateHandicapped1" type="number" min="0" step="0.01" />
+                  </label>
+                  <label>
+                    Handicapped 2
+                    <input id="defaultRateHandicapped2" type="number" min="0" step="0.01" />
+                  </label>
+                  <button id="saveDefaultRatesBtn" type="submit" class="btn btn-primary">Save Default Prices</button>
+                </form>
+              </section>
+
+              <section class="panel rate-subpanel">
+                <h4>One-Day Rate Change</h4>
+                <p class="panel-hint">Use this only for special event dates, holidays, or one-day price changes.</p>
+                <form id="overrideRateForm" class="form-grid">
+                  <label class="date-field">
+                    Date
+                    <input id="overrideRateDate" type="date" class="date-native-input" />
+                    <span id="overrideRateDateDisplay" class="date-display">MM/DD/YYYY</span>
+                  </label>
+                  <label>
+                    Room Type
+                    <select id="overrideRoomType">
+                      <option value="">Select room type</option>
+                      <option value="King Size">King Size</option>
+                      <option value="Two Beds">Two Beds</option>
+                      <option value="Handicapped 1">Handicapped 1</option>
+                      <option value="Handicapped 2">Handicapped 2</option>
+                    </select>
+                  </label>
+                  <label>
+                    Override Price
+                    <input id="overrideNightlyRate" type="number" min="0" step="0.01" />
+                  </label>
+                  <button id="saveOverrideRateBtn" type="submit" class="btn btn-primary">Save Override</button>
+                </form>
+                <p class="muted">Recent override dates for this hotel are listed below.</p>
+              </section>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Room Type</th>
+                    <th>Special Price</th>
+                  </tr>
+                </thead>
+                <tbody id="ratesTableBody"></tbody>
+              </table>
+            </div>
           </section>
 
+          <p class="section-hint">Daily operations</p>
+          <div class="layout-grid">
           <section id="staffPanel" class="panel hidden">
             <h3>Create Staff Account (Admin)</h3>
-            <p class="panel-hint">Create front desk and manager access.</p>
+            <p class="panel-hint">Create front desk and manager access for a specific hotel.</p>
+            <form id="hotelForm" class="form-grid">
+              <label>
+                Hotel Name
+                <input id="hotelName" type="text" placeholder="Wingate Kansas City" />
+              </label>
+              <label>
+                Hotel Code
+                <input id="hotelCode" type="text" placeholder="wingate-kansas-city" />
+              </label>
+              <button type="submit" class="btn btn-secondary">Add Hotel</button>
+            </form>
             <form id="staffForm" class="form-grid">
               <label>
                 Role
@@ -214,15 +264,30 @@
                 <input id="staffUsername" type="text" minlength="3" required />
               </label>
               <label>
+                Hotel
+                <select id="staffHotel" required></select>
+              </label>
+              <label>
                 Password
                 <input id="staffPassword" type="password" minlength="8" required />
               </label>
               <button type="submit" class="btn btn-primary">Create Account</button>
             </form>
-            <div class="admin-tools">
-              <button id="archiveBtn" class="btn btn-secondary" type="button">Archive 30+ day data to Excel</button>
-              <p class="muted">Auto-archive runs in background for data older than 30 days. Excel files are saved in `archives/`.</p>
-            </div>
+            <form id="adminPasswordForm" class="form-grid">
+              <label>
+                Current Admin Password
+                <input id="adminCurrentPassword" type="password" minlength="1" required />
+              </label>
+              <label>
+                New Admin Password
+                <input id="adminNewPassword" type="password" minlength="8" required />
+              </label>
+              <label>
+                Confirm New Password
+                <input id="adminConfirmPassword" type="password" minlength="8" required />
+              </label>
+              <button type="submit" class="btn btn-secondary">Change Admin Password</button>
+            </form>
           </section>
           </div>
 
@@ -250,7 +315,7 @@
         <section id="bookingsPage" class="hidden">
           <section class="panel">
             <h3>All Bookings</h3>
-            <p class="panel-hint">Complete reservation list with payment and status details.</p>
+            <p class="panel-hint">Complete reservation list with rate, balance, payment and status details.</p>
             <div class="table-tools">
               <p id="bookingSummary" class="muted">Showing all bookings.</p>
               <button id="clearFilterBtn" type="button" class="btn btn-secondary btn-small hidden">Clear Filter</button>
@@ -262,6 +327,8 @@
                     <th>ID</th>
                     <th>Guest</th>
                     <th>Room</th>
+                    <th>Occupants</th>
+                    <th>Rate</th>
                     <th>Check-in</th>
                     <th>Check-out</th>
                     <th>Status</th>
@@ -275,16 +342,341 @@
           </section>
         </section>
 
+        <section id="wizardPage" class="hidden">
+          <div class="view-tabs">
+            <button id="backFromWizardBtn" type="button" class="btn btn-secondary btn-small">Back To Operations</button>
+          </div>
+
+          <section id="wizardStepOne" class="panel">
+            <h3>New Reservation</h3>
+            <p id="wizardModeHint" class="panel-hint">Step 1 of 2: choose dates, room, occupants, rate, and guest details.</p>
+            <form id="bookingForm" class="form-grid">
+              <label class="date-field">
+                Check-in Date
+                <input id="checkInDate" type="date" lang="en-US" class="date-native-input" required />
+                <span id="checkInDateDisplay" class="date-display">MM/DD/YYYY</span>
+              </label>
+              <label class="date-field">
+                Check-out Date
+                <input id="checkOutDate" type="date" lang="en-US" class="date-native-input" required />
+                <span id="checkOutDateDisplay" class="date-display">MM/DD/YYYY</span>
+              </label>
+              <label>
+                Room Type
+                <select id="roomType" required>
+                  <option value="">Select room type</option>
+                  <option value="King Size">King Size</option>
+                  <option value="Two Beds">Two Beds</option>
+                  <option value="Handicapped 1">Handicapped 1</option>
+                  <option value="Handicapped 2">Handicapped 2</option>
+                </select>
+              </label>
+              <label>
+                Room No.
+                <input id="roomNo" type="text" required />
+              </label>
+              <label>
+                Occupants
+                <input id="occupantCount" type="number" min="1" max="8" value="1" required />
+              </label>
+              <label>
+                Nightly Rate (USD)
+                <input id="nightlyRate" type="number" min="1" step="0.01" required />
+              </label>
+              <label>
+                First Name
+                <input id="guestFirstName" type="text" required />
+              </label>
+              <label>
+                Last Name
+                <input id="guestLastName" type="text" required />
+              </label>
+              <label>
+                Phone Number
+                <input id="guestPhone" type="tel" required />
+              </label>
+              <label>
+                Address
+                <input id="guestAddress" type="text" />
+              </label>
+              <label>
+                Document ID Type
+                <select id="documentIdType">
+                  <option value="">Select document type</option>
+                  <option value="Driver's License">Driver's License</option>
+                  <option value="State ID">State ID</option>
+                  <option value="Passport">Passport</option>
+                </select>
+              </label>
+              <label>
+                Document Number
+                <input id="documentIdNumber" type="text" />
+              </label>
+              <label>
+                Market Source
+                <select id="marketSource">
+                  <option value="">Select source</option>
+                  <option value="Direct">Direct</option>
+                  <option value="Phone Reservation">Phone Reservation</option>
+                  <option value="Walk-In">Walk-In</option>
+                  <option value="Expedia">Expedia</option>
+                  <option value="Booking.com">Booking.com</option>
+                  <option value="Agoda">Agoda</option>
+                  <option value="Misc Marketplace">Misc Marketplace</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary">Next</button>
+            </form>
+          </section>
+
+          <section id="wizardStepTwo" class="panel hidden">
+            <h3>Collect Payment & Check-in</h3>
+            <p class="panel-hint">Step 2 of 2: take payment first, then check in on the actual arrival date.</p>
+            <div id="wizardBookingSummary" class="reservation-meta"></div>
+            <form id="paymentForm" class="form-grid">
+              <label>
+                Selected Reservation
+                <input id="selectedBookingLabel" type="text" readonly />
+                <input id="selectedBookingId" type="hidden" />
+              </label>
+              <label>
+                Amount (USD)
+                <input id="paymentAmount" type="number" min="1" step="0.01" required />
+              </label>
+              <label>
+                Payment Method
+                <select id="paymentMethod" required>
+                  <option value="">Select method</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                </select>
+              </label>
+              <label>
+                Add-ons
+                <select id="paymentAddon">
+                  <option value="None">None</option>
+                  <option value="Breakfast">Breakfast</option>
+                  <option value="Airport Pickup">Airport Pickup</option>
+                  <option value="Laundry">Laundry</option>
+                  <option value="Spa">Spa</option>
+                </select>
+              </label>
+              <button id="collectPaymentBtn" type="submit" class="btn btn-primary">Collect Payment</button>
+              <button id="checkInSelectedBtn" type="button" class="btn btn-secondary">Check In</button>
+            </form>
+            <p id="paymentMethodHint" class="muted"></p>
+          </section>
+        </section>
+
         <section id="reservationPage" class="hidden">
           <div class="view-tabs">
             <button id="backToBookingsBtn" type="button" class="btn btn-secondary btn-small">Back To Bookings</button>
           </div>
           <section id="reservationDetailPanel" class="panel">
-            <h3>Reservation Detail</h3>
-            <p id="reservationDetailHeader" class="panel-hint">Open a reservation to view payment for that reservation only.</p>
-            <div id="reservationDetailMeta" class="reservation-meta"></div>
-            <h4>Payments For This Reservation</h4>
-            <ul id="reservationPaymentList" class="list"></ul>
+            <div class="detail-head reservation-topbar">
+              <div>
+                <h3>Reservation Detail</h3>
+                <p id="reservationDetailHeader" class="panel-hint">Open a reservation to view the guest profile, stay, room assignment, and folio.</p>
+              </div>
+              <div class="actions">
+                <span id="reservationStatusBadge" class="status-badge status-reserved">Reserved</span>
+                <button id="reservationTopCheckInBtn" type="button" class="btn btn-primary btn-small hidden">Check In</button>
+                <button id="reservationTopCheckOutBtn" type="button" class="btn btn-secondary btn-small hidden">Check Out</button>
+                <button id="reservationTopPrintBtn" type="button" class="btn btn-secondary btn-small hidden">Print</button>
+              </div>
+            </div>
+            <div class="reservation-layout">
+              <div class="reservation-column">
+                <article class="detail-card">
+                  <button id="guestProfileToggle" type="button" class="detail-toggle">
+                    <span id="guestProfileName">Guest Name</span>
+                    <span>Guest Details</span>
+                  </button>
+                  <div id="reservationDetailMeta" class="reservation-meta"></div>
+                </article>
+
+                <article class="detail-card">
+                  <h4>Balance Snapshot</h4>
+                  <div id="reservationReceiptSummary" class="info-grid"></div>
+                </article>
+
+                <article class="detail-card">
+                  <div class="detail-head">
+                    <h4>Applied Taxes</h4>
+                  </div>
+                  <div id="reservationTaxesList" class="tax-list"></div>
+                </article>
+              </div>
+
+              <div class="reservation-column">
+                <article class="detail-card">
+                  <div class="detail-head">
+                    <h4>Stay Information</h4>
+                    <button id="stayEditBtn" type="button" class="btn btn-secondary btn-small">Edit Stay</button>
+                  </div>
+                  <div id="stayInfoBox" class="reservation-meta"></div>
+                  <form id="stayEditForm" class="form-grid hidden">
+                    <label class="date-field">
+                      Check-in Date
+                      <input id="editCheckInDate" type="date" class="date-native-input" />
+                      <span id="editCheckInDateDisplay" class="date-display">MM/DD/YYYY</span>
+                    </label>
+                    <label class="date-field">
+                      Check-out Date
+                      <input id="editCheckOutDate" type="date" class="date-native-input" />
+                      <span id="editCheckOutDateDisplay" class="date-display">MM/DD/YYYY</span>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Save Stay Changes</button>
+                  </form>
+                </article>
+
+                <article class="detail-card">
+                  <div class="detail-head">
+                    <h4>Room Information</h4>
+                    <div class="actions">
+                      <button id="roomEditBtn" type="button" class="btn btn-secondary btn-small">Room Edit</button>
+                      <button id="roomAssignBtn" type="button" class="btn btn-secondary btn-small">Assign</button>
+                    </div>
+                  </div>
+                  <div id="roomInfoBox" class="reservation-meta"></div>
+                  <form id="roomEditForm" class="form-grid hidden">
+                    <label>
+                      Room Type
+                      <select id="editRoomType">
+                        <option value="">Select room type</option>
+                        <option value="King Size">King Size</option>
+                        <option value="Two Beds">Two Beds</option>
+                        <option value="Handicapped 1">Handicapped 1</option>
+                        <option value="Handicapped 2">Handicapped 2</option>
+                      </select>
+                    </label>
+                    <label>
+                      Room Number
+                      <input id="editRoomNo" type="text" list="roomNumberOptions" placeholder="Search or enter room number" />
+                    </label>
+                    <button type="submit" class="btn btn-primary">Save Room Changes</button>
+                  </form>
+                </article>
+
+                <article id="reservationActionPanel" class="detail-card hidden">
+                  <div class="detail-head">
+                    <h4>Collect Payment & Check In</h4>
+                  </div>
+                  <p id="reservationActionHint" class="panel-hint">Collect payment for this reservation, then check in on the arrival date.</p>
+                  <div id="reservationActionSummary" class="reservation-meta"></div>
+                  <form id="reservationActionForm" class="form-grid">
+                    <label>
+                      Reservation
+                      <input id="reservationActionBookingLabel" type="text" readonly />
+                    </label>
+                    <label>
+                      Amount (USD)
+                      <input id="reservationActionAmount" type="number" min="1" step="0.01" required />
+                    </label>
+                    <label>
+                      Payment Method
+                      <select id="reservationActionMethod" required>
+                        <option value="">Select method</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
+                      </select>
+                    </label>
+                    <label>
+                      Add-ons
+                      <select id="reservationActionAddon">
+                        <option value="None">None</option>
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Airport Pickup">Airport Pickup</option>
+                        <option value="Laundry">Laundry</option>
+                        <option value="Spa">Spa</option>
+                      </select>
+                    </label>
+                    <button id="reservationCollectPaymentBtn" type="submit" class="btn btn-primary">Collect Payment</button>
+                    <button id="reservationCheckInBtn" type="button" class="btn btn-secondary">Check In</button>
+                  </form>
+                  <p id="reservationActionPaymentHint" class="muted"></p>
+                </article>
+
+                <article class="detail-card">
+                  <div class="detail-head">
+                    <h4>Folio Summary</h4>
+                    <div class="actions">
+                      <button id="folioCollectPaymentBtn" type="button" class="btn btn-primary btn-small">Collect Payment</button>
+                      <button id="folioToggleBtn" type="button" class="btn btn-secondary btn-small">Guest Folio</button>
+                    </div>
+                  </div>
+                  <div id="folioSummaryBox" class="info-grid"></div>
+                  <form id="folioPaymentForm" class="form-grid hidden">
+                    <label>
+                      Amount (USD)
+                      <input id="folioPaymentAmount" type="number" min="1" step="0.01" required />
+                    </label>
+                    <label>
+                      Payment Method
+                      <select id="folioPaymentMethod" required>
+                        <option value="">Select method</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
+                      </select>
+                    </label>
+                    <label>
+                      Add-ons
+                      <select id="folioPaymentAddon">
+                        <option value="None">None</option>
+                        <option value="Breakfast">Breakfast</option>
+                        <option value="Airport Pickup">Airport Pickup</option>
+                        <option value="Laundry">Laundry</option>
+                        <option value="Spa">Spa</option>
+                      </select>
+                    </label>
+                    <button id="folioPaymentSubmitBtn" type="submit" class="btn btn-primary">Post Payment</button>
+                  </form>
+                  <p id="folioPaymentHint" class="muted"></p>
+                  <div id="folioDetailsPanel" class="hidden">
+                    <div class="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Date</th>
+                            <th>Nightly Rate</th>
+                          </tr>
+                        </thead>
+                        <tbody id="rateTableBody"></tbody>
+                      </table>
+                    </div>
+                    <h4>Payments For This Reservation</h4>
+                    <ul id="reservationPaymentList" class="list"></ul>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            <form id="extendStayForm" class="form-grid hidden">
+              <label>
+                Edit In-House Reservation
+                <input id="extendBookingLabel" type="text" readonly />
+                <input id="extendBookingId" type="hidden" />
+              </label>
+              <label class="date-field">
+                New Check-out Date
+                <input id="extendCheckOutDate" type="date" class="date-native-input" />
+                <span id="extendCheckOutDateDisplay" class="date-display">MM/DD/YYYY</span>
+              </label>
+              <div id="extensionEstimateBox" class="info-card hidden">
+                <strong id="extensionEstimateTitle">Estimated Balance</strong>
+                <span id="extensionEstimateText">Choose a new check-out date to calculate the added balance.</span>
+              </div>
+              <label>
+                Extension Payment Method
+                <select id="extendPaymentMethod">
+                  <option value="">Select method</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                </select>
+              </label>
+              <button id="postExtensionPaymentBtn" type="button" class="btn btn-primary">Post Extension Payment</button>
+              <button type="submit" class="btn btn-secondary">Save Extension</button>
+            </form>
           </section>
         </section>
 
@@ -292,6 +684,7 @@
       </section>
     </main>
   </div>
+  <datalist id="roomNumberOptions"></datalist>
   <script src="script.js"></script>
 </body>
 </html>

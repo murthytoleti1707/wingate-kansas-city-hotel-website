@@ -13,8 +13,6 @@ services:
         value: "true"
       - key: HOTEL_DB_PATH
         value: /var/data/hotel.db
-      - key: HOTEL_ARCHIVE_DIR
-        value: /var/data/archives
     disk:
       name: hotel-data
       mountPath: /var/data
