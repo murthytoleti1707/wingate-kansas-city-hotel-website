@@ -592,13 +592,6 @@ function printMonthlyReport() {
   const { start, end } = getMonthRange(monthValue);
   const monthBookings = state.bookings.filter((booking) => booking.check_in_date >= start && booking.check_in_date <= end);
   const today = getTodayIso();
-  const roomSummary = {
-    available: Number(availableRoomsCount?.textContent || 0),
-    vacantClean: Number(vacantCleanCount?.textContent || 0),
-    vacantDirty: Number(vacantDirtyCount?.textContent || 0),
-    occupiedClean: Number(occupiedCleanCount?.textContent || 0),
-    occupiedDirty: Number(occupiedDirtyCount?.textContent || 0)
-  };
 
   const bookingRows = monthBookings.length
     ? monthBookings.map((booking) => `
@@ -609,11 +602,62 @@ function printMonthlyReport() {
         <td>${formatDate(booking.check_in_date)}</td>
         <td>${formatDate(booking.check_out_date)}</td>
         <td>${booking.status}</td>
-        <td>${toCurrency(booking.room_total)}</td>
+        <td>${toCurrency(Number(booking.room_total || 0) + Number(booking.charge_total || 0))}</td>
         <td>${toCurrency(booking.estimated_balance)}</td>
       </tr>
     `).join("")
     : '<tr><td colspan="8">No reservations for this month.</td></tr>';
+
+  const monthPayments = state.payments.filter((payment) => {
+    const paymentDate = String(payment.created_at || "").slice(0, 10);
+    return paymentDate >= start && paymentDate <= end;
+  });
+
+  const paymentRows = monthPayments.length
+    ? monthPayments.map((payment) => {
+      const booking = getBookingById(payment.booking_id) || state.canceledBookings.find((item) => item.id === payment.booking_id);
+      return `
+        <tr>
+          <td>#${payment.booking_id}</td>
+          <td>${booking?.guest_name || "-"}</td>
+          <td>${booking?.room_no || "-"}</td>
+          <td>${payment.method}</td>
+          <td>${payment.addon || "None"}</td>
+          <td>${toCurrency(payment.amount)}</td>
+          <td>${formatDateTime(payment.created_at)}</td>
+        </tr>
+      `;
+    }).join("")
+    : '<tr><td colspan="7">No payments recorded for this month.</td></tr>';
+
+  const monthCharges = monthBookings.flatMap((booking) =>
+    (booking.charges || [])
+      .filter((charge) => {
+        const chargeDate = String(charge.created_at || "").slice(0, 10);
+        return chargeDate >= start && chargeDate <= end;
+      })
+      .map((charge) => ({
+        bookingId: booking.id,
+        guestName: booking.guest_name,
+        roomNo: booking.room_no,
+        description: charge.description,
+        amount: charge.amount,
+        createdAt: charge.created_at
+      }))
+  );
+
+  const chargeRows = monthCharges.length
+    ? monthCharges.map((charge) => `
+      <tr>
+        <td>#${charge.bookingId}</td>
+        <td>${charge.guestName}</td>
+        <td>${charge.roomNo}</td>
+        <td>${charge.description}</td>
+        <td>${toCurrency(charge.amount)}</td>
+        <td>${formatDateTime(charge.createdAt)}</td>
+      </tr>
+    `).join("")
+    : '<tr><td colspan="6">No manual charges recorded for this month.</td></tr>';
 
   const content = `
     <!DOCTYPE html>
@@ -647,14 +691,7 @@ function printMonthlyReport() {
         <div class="summary-card"><span>Payments Recorded</span><strong>${state.monthly.paymentsCount || 0}</strong></div>
         <div class="summary-card"><span>Check-ins</span><strong>${state.monthly.checkIns || 0}</strong></div>
         <div class="summary-card"><span>Departures</span><strong>${state.monthly.departures || 0}</strong></div>
-        <div class="summary-card"><span>Available Rooms Today</span><strong>${roomSummary.available}</strong></div>
-      </div>
-      <h2>Room Status Today</h2>
-      <div class="summary-grid">
-        <div class="summary-card"><span>Vacant Clean</span><strong>${roomSummary.vacantClean}</strong></div>
-        <div class="summary-card"><span>Vacant Dirty</span><strong>${roomSummary.vacantDirty}</strong></div>
-        <div class="summary-card"><span>Occupied Clean</span><strong>${roomSummary.occupiedClean}</strong></div>
-        <div class="summary-card"><span>Occupied Dirty</span><strong>${roomSummary.occupiedDirty}</strong></div>
+        <div class="summary-card"><span>Balance Left</span><strong>${toCurrency(monthBookings.reduce((sum, booking) => sum + Number(booking.estimated_balance || 0), 0))}</strong></div>
       </div>
       <h2>Reservations This Month</h2>
       <table>
@@ -671,6 +708,35 @@ function printMonthlyReport() {
           </tr>
         </thead>
         <tbody>${bookingRows}</tbody>
+      </table>
+      <h2>Payments This Month</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Booking</th>
+            <th>Guest</th>
+            <th>Room No.</th>
+            <th>Method</th>
+            <th>Add-on</th>
+            <th>Amount</th>
+            <th>Posted At</th>
+          </tr>
+        </thead>
+        <tbody>${paymentRows}</tbody>
+      </table>
+      <h2>Manual Charges This Month</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Booking</th>
+            <th>Guest</th>
+            <th>Room No.</th>
+            <th>Description</th>
+            <th>Amount</th>
+            <th>Posted At</th>
+          </tr>
+        </thead>
+        <tbody>${chargeRows}</tbody>
       </table>
       <script>window.onload = function(){ window.print(); };</script>
     </body>
