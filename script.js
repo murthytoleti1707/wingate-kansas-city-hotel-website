@@ -603,61 +603,22 @@ function printMonthlyReport() {
         <td>${formatDate(booking.check_out_date)}</td>
         <td>${booking.status}</td>
         <td>${toCurrency(Number(booking.room_total || 0) + Number(booking.charge_total || 0))}</td>
+        <td>${toCurrency(booking.tax_total || 0)}</td>
+        <td>${toCurrency(booking.paid_total || 0)}</td>
         <td>${toCurrency(booking.estimated_balance)}</td>
+        <td>${getPaymentsForBooking(booking.id).length
+          ? getPaymentsForBooking(booking.id).map((payment) =>
+            `${payment.method} ${toCurrency(payment.amount)}${payment.addon && payment.addon !== "None" ? ` (${payment.addon})` : ""}`
+          ).join("<br>")
+          : "No payments"}
+        </td>
+        <td>${(booking.charges || []).length
+          ? booking.charges.map((charge) => `${charge.description} ${toCurrency(charge.amount)}`).join("<br>")
+          : "No manual charges"}
+        </td>
       </tr>
     `).join("")
-    : '<tr><td colspan="8">No reservations for this month.</td></tr>';
-
-  const monthPayments = state.payments.filter((payment) => {
-    const paymentDate = String(payment.created_at || "").slice(0, 10);
-    return paymentDate >= start && paymentDate <= end;
-  });
-
-  const paymentRows = monthPayments.length
-    ? monthPayments.map((payment) => {
-      const booking = getBookingById(payment.booking_id) || state.canceledBookings.find((item) => item.id === payment.booking_id);
-      return `
-        <tr>
-          <td>#${payment.booking_id}</td>
-          <td>${booking?.guest_name || "-"}</td>
-          <td>${booking?.room_no || "-"}</td>
-          <td>${payment.method}</td>
-          <td>${payment.addon || "None"}</td>
-          <td>${toCurrency(payment.amount)}</td>
-          <td>${formatDateTime(payment.created_at)}</td>
-        </tr>
-      `;
-    }).join("")
-    : '<tr><td colspan="7">No payments recorded for this month.</td></tr>';
-
-  const monthCharges = monthBookings.flatMap((booking) =>
-    (booking.charges || [])
-      .filter((charge) => {
-        const chargeDate = String(charge.created_at || "").slice(0, 10);
-        return chargeDate >= start && chargeDate <= end;
-      })
-      .map((charge) => ({
-        bookingId: booking.id,
-        guestName: booking.guest_name,
-        roomNo: booking.room_no,
-        description: charge.description,
-        amount: charge.amount,
-        createdAt: charge.created_at
-      }))
-  );
-
-  const chargeRows = monthCharges.length
-    ? monthCharges.map((charge) => `
-      <tr>
-        <td>#${charge.bookingId}</td>
-        <td>${charge.guestName}</td>
-        <td>${charge.roomNo}</td>
-        <td>${charge.description}</td>
-        <td>${toCurrency(charge.amount)}</td>
-        <td>${formatDateTime(charge.createdAt)}</td>
-      </tr>
-    `).join("")
-    : '<tr><td colspan="6">No manual charges recorded for this month.</td></tr>';
+    : '<tr><td colspan="12">No reservations for this month.</td></tr>';
 
   const content = `
     <!DOCTYPE html>
@@ -704,39 +665,14 @@ function printMonthlyReport() {
             <th>Check-out</th>
             <th>Status</th>
             <th>Room Total</th>
+            <th>Taxes</th>
+            <th>Paid</th>
             <th>Balance Left</th>
+            <th>Payments</th>
+            <th>Manual Charges</th>
           </tr>
         </thead>
         <tbody>${bookingRows}</tbody>
-      </table>
-      <h2>Payments This Month</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Booking</th>
-            <th>Guest</th>
-            <th>Room No.</th>
-            <th>Method</th>
-            <th>Add-on</th>
-            <th>Amount</th>
-            <th>Posted At</th>
-          </tr>
-        </thead>
-        <tbody>${paymentRows}</tbody>
-      </table>
-      <h2>Manual Charges This Month</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Booking</th>
-            <th>Guest</th>
-            <th>Room No.</th>
-            <th>Description</th>
-            <th>Amount</th>
-            <th>Posted At</th>
-          </tr>
-        </thead>
-        <tbody>${chargeRows}</tbody>
       </table>
       <script>window.onload = function(){ window.print(); };</script>
     </body>
