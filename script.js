@@ -937,12 +937,10 @@ function normalizeRoomNumber(roomNo) {
 
 function getVisibleBookings() {
   const search = state.bookingSearch.trim().toLowerCase();
-  const roomFilter = state.bookingRoomFilter;
   const sortDirection = state.bookingRoomSort === "desc" ? -1 : 1;
 
   return getFilteredBookings()
     .filter((booking) => {
-      if (roomFilter && booking.room_no !== roomFilter) return false;
       if (!search) return true;
 
       const searchableText = [
@@ -969,17 +967,7 @@ function getVisibleBookings() {
 
 function renderBookingRoomFilterOptions() {
   if (!bookingRoomFilter) return;
-  const roomNumbers = Array.from(new Set([
-    ...ROOM_NUMBERS,
-    ...state.bookings.map((booking) => booking.room_no),
-    ...state.canceledBookings.map((booking) => booking.room_no)
-  ].filter(Boolean))).sort((left, right) => normalizeRoomNumber(left) - normalizeRoomNumber(right));
-
-  bookingRoomFilter.innerHTML = `
-    <option value="">All rooms</option>
-    ${roomNumbers.map((roomNo) => `<option value="${roomNo}">${roomNo}</option>`).join("")}
-  `;
-  bookingRoomFilter.value = state.bookingRoomFilter;
+  bookingRoomFilter.value = state.bookingFilter || "all";
 }
 
 function renderDrilldown() {
@@ -2232,7 +2220,7 @@ bookingSearchInput?.addEventListener("input", () => {
   renderBookings();
 });
 bookingRoomFilter?.addEventListener("change", () => {
-  state.bookingRoomFilter = bookingRoomFilter.value;
+  state.bookingFilter = bookingRoomFilter.value || "all";
   renderBookings();
 });
 bookingRoomSort?.addEventListener("change", () => {
@@ -2423,10 +2411,9 @@ printBankBtn?.addEventListener("click", printBankSummary);
 clearFilterBtn?.addEventListener("click", async () => {
   state.bookingFilter = "all";
   state.bookingSearch = "";
-  state.bookingRoomFilter = "";
   state.bookingRoomSort = "asc";
   if (bookingSearchInput) bookingSearchInput.value = "";
-  if (bookingRoomFilter) bookingRoomFilter.value = "";
+  if (bookingRoomFilter) bookingRoomFilter.value = "all";
   if (bookingRoomSort) bookingRoomSort.value = "asc";
   await fetchAllData();
   setActivePage("bookings");
