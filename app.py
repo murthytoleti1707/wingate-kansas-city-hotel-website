@@ -984,8 +984,8 @@ def create_booking(user):
     return jsonify({"error": "Occupants and nightly rate must be valid numbers"}), 400
   if occupant_count < 1:
     return jsonify({"error": "Occupants must be at least 1"}), 400
-  if nightly_rate <= 0:
-    return jsonify({"error": "Nightly rate must be greater than 0"}), 400
+  if nightly_rate < 0:
+    return jsonify({"error": "Nightly rate cannot be negative"}), 400
 
   conn = get_db()
   hotel_id = active_hotel_id_for_user(user)
@@ -1504,8 +1504,8 @@ def create_charge(user, booking_id):
     amount = float(amount)
   except (TypeError, ValueError):
     return jsonify({"error": "Charge amount must be a number"}), 400
-  if amount <= 0:
-    return jsonify({"error": "Charge amount must be greater than 0"}), 400
+  if amount == 0:
+    return jsonify({"error": "Charge amount cannot be 0"}), 400
 
   conn = get_db()
   booking = conn.execute(
