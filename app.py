@@ -1131,6 +1131,71 @@ def checkout_booking(user, booking_id):
   return jsonify({"ok": True})
 
 
+@app.post("/api/bookings/<int:booking_id>/undo-checkin")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def undo_checkin_booking(user, booking_id):
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, room_no, status, checked_in_at, checked_out_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] != "Checked-in":
+    conn.close()
+    return jsonify({"error": "Only checked-in reservations can undo check-in"}), 409
+
+  conn.execute(
+    "UPDATE bookings SET status = 'Reserved', checked_in_at = NULL, checked_out_at = NULL WHERE id = ?",
+    (booking_id,)
+  )
+  set_room_status(conn, booking["hotel_id"], booking["room_no"], "Vacant Clean")
+  conn.commit()
+  conn.close()
+  return jsonify({"ok": True})
+
+
+@app.post("/api/bookings/<int:booking_id>/undo-checkout")
+@login_required
+@roles_required({"admin", "frontdesk", "manager"})
+def undo_checkout_booking(user, booking_id):
+  conn = get_db()
+  booking = conn.execute(
+    """
+    SELECT id, hotel_id, room_no, status, checked_in_at, checked_out_at
+    FROM bookings WHERE id = ?
+    """,
+    (booking_id,)
+  ).fetchone()
+  if not booking:
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if user["role"] != "admin" and booking["hotel_id"] != active_hotel_id_for_user(user):
+    conn.close()
+    return jsonify({"error": "Booking not found"}), 404
+  if booking["status"] != "Checked-out":
+    conn.close()
+    return jsonify({"error": "Only checked-out reservations can undo check-out"}), 409
+
+  restored_checkin = booking["checked_in_at"] or datetime.now(APP_TIMEZONE).isoformat()
+  conn.execute(
+    "UPDATE bookings SET status = 'Checked-in', checked_in_at = ?, checked_out_at = NULL WHERE id = ?",
+    (restored_checkin, booking_id)
+  )
+  set_room_status(conn, booking["hotel_id"], booking["room_no"], "Occupied Clean")
+  conn.commit()
+  conn.close()
+  return jsonify({"ok": True})
+
+
 @app.post("/api/bookings/<int:booking_id>/update")
 @login_required
 @roles_required({"admin", "frontdesk", "manager"})

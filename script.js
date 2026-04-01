@@ -109,6 +109,7 @@ const wizardStepOne = document.getElementById("wizardStepOne");
 const wizardStepTwo = document.getElementById("wizardStepTwo");
 const wizardModeHint = document.getElementById("wizardModeHint");
 const wizardBookingSummary = document.getElementById("wizardBookingSummary");
+const wizardTaxesList = document.getElementById("wizardTaxesList");
 const backFromWizardBtn = document.getElementById("backFromWizardBtn");
 const backToBookingsBtn = document.getElementById("backToBookingsBtn");
 const staffPanel = document.getElementById("staffPanel");
@@ -161,7 +162,9 @@ const reservationDetailHeader = document.getElementById("reservationDetailHeader
 const reservationStatusBadge = document.getElementById("reservationStatusBadge");
 const reservationTopCancelBtn = document.getElementById("reservationTopCancelBtn");
 const reservationTopCheckInBtn = document.getElementById("reservationTopCheckInBtn");
+const reservationTopUndoCheckInBtn = document.getElementById("reservationTopUndoCheckInBtn");
 const reservationTopCheckOutBtn = document.getElementById("reservationTopCheckOutBtn");
+const reservationTopUndoCheckOutBtn = document.getElementById("reservationTopUndoCheckOutBtn");
 const reservationTopPrintBtn = document.getElementById("reservationTopPrintBtn");
 const reservationDetailMeta = document.getElementById("reservationDetailMeta");
 const reservationReceiptSummary = document.getElementById("reservationReceiptSummary");
@@ -1209,6 +1212,24 @@ function setReservationSelection(booking) {
   extendBookingLabelInput.value = `#${booking.id} - ${booking.guest_name} (${booking.room_type} ${booking.room_no})`;
 }
 
+function renderTaxToggleList(container, booking) {
+  if (!container) return;
+  container.innerHTML = (booking?.taxes?.length
+    ? booking.taxes.map((tax) => `
+      <label class="tax-row">
+        <span class="tax-meta">
+          <input type="checkbox" class="tax-toggle" data-tax-id="${tax.id}" ${tax.enabled ? "checked" : ""} />
+          <span>
+            <strong>${tax.name} ${tax.tax_type === "percent" ? `${tax.rate.toFixed(2)}%` : toCurrency(tax.rate)}</strong>
+            <small>${tax.level} (${tax.code})</small>
+          </span>
+        </span>
+        <strong>${toCurrency(tax.applied_amount)}</strong>
+      </label>
+    `).join("")
+    : '<p class="muted">No taxes configured for this hotel.</p>');
+}
+
 function renderWizardSummary() {
   const booking = getBookingById(state.selectedReservationId);
   if (!booking || !wizardBookingSummary) return;
@@ -1218,8 +1239,11 @@ function renderWizardSummary() {
     <p><strong>Room:</strong> ${booking.room_type} (${booking.room_no})</p>
     <p><strong>Occupants:</strong> ${booking.occupant_count}</p>
     <p><strong>Room Total:</strong> ${toCurrency(booking.room_total)}</p>
+    <p><strong>Taxes:</strong> ${toCurrency(booking.tax_total || 0)}</p>
+    <p><strong>Reservation Total:</strong> ${toCurrency(booking.reservation_total || 0)}</p>
     <p><strong>Current Balance:</strong> ${toCurrency(booking.estimated_balance)}</p>
   `;
+  renderTaxToggleList(wizardTaxesList, booking);
 }
 
 function renderReservationDetail() {
@@ -1253,7 +1277,9 @@ function renderReservationDetail() {
   }
   reservationTopCancelBtn?.classList.toggle("hidden", booking.status !== "Reserved");
   reservationTopCheckInBtn?.classList.toggle("hidden", !reservationStage.canCheckIn);
+  reservationTopUndoCheckInBtn?.classList.toggle("hidden", booking.status !== "Checked-in");
   reservationTopCheckOutBtn?.classList.toggle("hidden", !reservationStage.canCheckOut);
+  reservationTopUndoCheckOutBtn?.classList.toggle("hidden", booking.status !== "Checked-out");
   reservationTopPrintBtn?.classList.remove("hidden");
   reservationReceiptSummary.innerHTML = `
     <div class="info-card"><strong>Room Total</strong><span>${toCurrency(booking.room_total)}</span></div>
@@ -1264,20 +1290,7 @@ function renderReservationDetail() {
   `;
 
   if (reservationTaxesList) {
-    reservationTaxesList.innerHTML = (booking.taxes?.length
-      ? booking.taxes.map((tax) => `
-        <label class="tax-row">
-          <span class="tax-meta">
-            <input type="checkbox" class="tax-toggle" data-tax-id="${tax.id}" ${tax.enabled ? "checked" : ""} />
-            <span>
-              <strong>${tax.name} ${tax.tax_type === "percent" ? `${tax.rate.toFixed(2)}%` : toCurrency(tax.rate)}</strong>
-              <small>${tax.level} (${tax.code})</small>
-            </span>
-          </span>
-          <strong>${toCurrency(tax.applied_amount)}</strong>
-        </label>
-      `).join("")
-      : '<p class="muted">No taxes configured for this hotel.</p>');
+    renderTaxToggleList(reservationTaxesList, booking);
   }
 
   if (stayInfoBox) {
@@ -1541,6 +1554,14 @@ async function postChargeForBooking(bookingId, description, amount) {
 
 async function checkInBooking(bookingId) {
   return api(`/api/bookings/${bookingId}/checkin`, { method: "POST" });
+}
+
+async function undoCheckInBooking(bookingId) {
+  return api(`/api/bookings/${bookingId}/undo-checkin`, { method: "POST" });
+}
+
+async function undoCheckOutBooking(bookingId) {
+  return api(`/api/bookings/${bookingId}/undo-checkout`, { method: "POST" });
 }
 
 function printGuestDocument(bookingId) {
@@ -1969,6 +1990,23 @@ reservationTopCheckInBtn?.addEventListener("click", async () => {
   }
 });
 
+reservationTopUndoCheckInBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await undoCheckInBooking(booking.id);
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Check-in was undone successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
 reservationTopCancelBtn?.addEventListener("click", async () => {
   clearFlash();
   const booking = getBookingById(state.selectedReservationId);
@@ -2009,6 +2047,23 @@ reservationTopCheckOutBtn?.addEventListener("click", async () => {
   }
 });
 
+reservationTopUndoCheckOutBtn?.addEventListener("click", async () => {
+  clearFlash();
+  const booking = getBookingById(state.selectedReservationId);
+  if (!booking) {
+    showFlash("Open a reservation first.", "error");
+    return;
+  }
+  try {
+    await undoCheckOutBooking(booking.id);
+    await fetchAllData();
+    openReservationPage(booking.id);
+    showFlash("Check-out was undone successfully.", "success");
+  } catch (error) {
+    showFlash(error.message, "error");
+  }
+});
+
 reservationTopPrintBtn?.addEventListener("click", () => {
   const booking = getBookingById(state.selectedReservationId);
   if (!booking) {
@@ -2020,42 +2075,6 @@ reservationTopPrintBtn?.addEventListener("click", () => {
 
 extendCheckOutDateInput?.addEventListener("change", () => {
   calculateExtensionEstimate();
-});
-
-postExtensionPaymentBtn?.addEventListener("click", async () => {
-  clearFlash();
-  const estimate = calculateExtensionEstimate();
-  if (!estimate) {
-    showFlash("Choose a different check-out date first.", "error");
-    return;
-  }
-  if (estimate.additionalBalance <= 0) {
-    showFlash("No extra payment is needed for this date change.", "error");
-    return;
-  }
-  if (!extendPaymentMethodInput.value) {
-    showFlash("Select a payment method for the extension.", "error");
-    return;
-  }
-  try {
-    await api("/api/payments", {
-      method: "POST",
-      body: {
-        bookingId: estimate.bookingId,
-        amount: estimate.additionalBalance,
-        method: extendPaymentMethodInput.value,
-        addon: "None"
-      }
-    });
-    state.extensionPaymentPosted = true;
-    await fetchAllData();
-    extensionEstimateBox.classList.remove("hidden");
-    extensionEstimateTitle.textContent = `Extension payment posted: ${toCurrency(estimate.additionalBalance)}`;
-    extensionEstimateText.textContent = "The added balance was posted. You can now save the new check-out date.";
-    showFlash("Extension payment posted.", "success");
-  } catch (error) {
-    showFlash(error.message, "error");
-  }
 });
 
 extendStayForm?.addEventListener("submit", async (event) => {
@@ -2075,7 +2094,7 @@ extendStayForm?.addEventListener("submit", async (event) => {
     await fetchAllData();
     resetExtensionEstimate();
     openReservationPage(bookingId);
-    if (!state.extensionPaymentPosted && estimate.additionalBalance > 0) {
+    if (estimate.additionalBalance > 0) {
       showFlash(`Stay extended successfully. Remaining added balance: ${toCurrency(estimate.additionalBalance)}.`, "success");
     } else if (estimate.additionalBalance < 0) {
       showFlash(`Stay updated successfully. Credit change: ${toCurrency(Math.abs(estimate.additionalBalance))}.`, "success");
@@ -2272,7 +2291,7 @@ folioPostChargeBtn?.addEventListener("click", () => {
     folioChargeDescription?.focus();
   }
 });
-reservationTaxesList?.addEventListener("change", async (event) => {
+async function handleTaxToggleChange(container, event) {
   const target = event.target;
   if (!(target instanceof HTMLInputElement) || !target.classList.contains("tax-toggle")) return;
   const booking = getBookingById(state.selectedReservationId);
@@ -2280,7 +2299,7 @@ reservationTaxesList?.addEventListener("change", async (event) => {
     showFlash("Open a reservation first.", "error");
     return;
   }
-  const taxes = Array.from(reservationTaxesList.querySelectorAll(".tax-toggle")).map((checkbox) => ({
+  const taxes = Array.from(container.querySelectorAll(".tax-toggle")).map((checkbox) => ({
     taxId: Number(checkbox.dataset.taxId),
     enabled: checkbox.checked
   }));
@@ -2290,12 +2309,25 @@ reservationTaxesList?.addEventListener("change", async (event) => {
       body: { taxes }
     });
     await fetchAllData();
-    openReservationPage(booking.id);
+    if (state.activePage === "reservation") {
+      openReservationPage(booking.id);
+    } else {
+      setReservationSelection(getBookingById(booking.id));
+      renderWizardSummary();
+    }
     showFlash("Taxes updated for this reservation.", "success");
   } catch (error) {
     showFlash(error.message, "error");
     target.checked = !target.checked;
   }
+}
+
+reservationTaxesList?.addEventListener("change", async (event) => {
+  await handleTaxToggleChange(reservationTaxesList, event);
+});
+
+wizardTaxesList?.addEventListener("change", async (event) => {
+  await handleTaxToggleChange(wizardTaxesList, event);
 });
 stayEditBtn?.addEventListener("click", () => {
   const booking = getBookingById(state.selectedReservationId);
