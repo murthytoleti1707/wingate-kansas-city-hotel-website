@@ -1447,8 +1447,8 @@ def create_payment(user):
   except (TypeError, ValueError):
     return jsonify({"error": "Invalid booking ID or amount"}), 400
 
-  if amount <= 0:
-    return jsonify({"error": "Amount must be greater than 0"}), 400
+  if amount == 0:
+    return jsonify({"error": "Amount cannot be 0"}), 400
 
   conn = get_db()
   booking = conn.execute(
